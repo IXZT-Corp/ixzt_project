@@ -209,7 +209,7 @@ class DeveloperViewModel(
         viewModelScope.launch {
             devRepo.grantVip(targetUid, granted)
                 .onSuccess {
-                    coordinator.showToast(if (granted) "Status VIP & Lencana Emas diberikan" else "Status VIP dicabut")
+                    coordinator.showToast(if (granted) "Status VIP diberikan" else "Status VIP dicabut")
                 }
                 .onFailure { coordinator.showError(it.localizedMessage) }
         }

@@ -923,6 +923,8 @@ fun ChannelInfoScreen(
         var isVerified by remember(chat.verified) { mutableStateOf(chat.verified) }
         var badgeType by remember(chat.verifiedBadgeType, chat.verified) {
             mutableStateOf(
+                // TODO: Migrasi data legacy — hapus fallback BLUE setelah konfirmasi tidak ada channel
+                // dengan verified=true + verifiedBadgeType="NONE" di produksi.
                 if (chat.verified && chat.verifiedBadgeType == "NONE") VerifiedBadgeType.BLUE
                 else VerifiedBadgeType.fromRaw(chat.verifiedBadgeType)
             )

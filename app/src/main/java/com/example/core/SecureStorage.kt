@@ -2,11 +2,17 @@ package com.example.core
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Build
 import android.util.Base64
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.security.spec.KeySpec
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
 
 object SecureStorage {
     private const val PREFS_NAME = "ixzt_secure_prefs"
@@ -18,6 +24,18 @@ object SecureStorage {
     private const val KEY_DISMISSED_ANNOUNCEMENTS = "dismissed_announcements"
     private const val KEY_SEEN_WARN_NONCE = "seen_warn_nonce"
     private const val KEY_MIGRATED_LEGACY = "migrated_legacy_v1"
+
+    // PIN hashing keys
+    private const val KEY_PIN_ALGO = "pin_algo"
+    private const val KEY_PIN_SALT = "pin_salt"
+    private const val KEY_PIN_HASH = "pin_hash"
+
+    private const val ALGO_PBKDF2_SHA256 = "pbkdf2_sha256"
+    private const val ALGO_PBKDF2_SHA1 = "pbkdf2_sha1"
+    private const val ALGO_LEGACY_SHA256 = "legacy_sha256"
+
+    private const val PBKDF2_ITERATIONS = 100_000
+    private const val PBKDF2_KEY_LENGTH = 256
 
     private fun masterKey(context: Context): MasterKey =
         MasterKey.Builder(context.applicationContext)
@@ -35,7 +53,6 @@ object SecureStorage {
                 EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
             )
         } catch (_: Exception) {
-            // If Keystore entry was invalidated after OS backup/reinstall, recreate cleanly
             runCatching { appCtx.deleteSharedPreferences(name) }
             EncryptedSharedPreferences.create(
                 appCtx,
@@ -84,54 +101,108 @@ object SecureStorage {
         }
     }
 
-    // --- Salted SHA-256 PIN Storage (Zero plaintext PIN on disk or cloud) ---
+    private fun pinKey(uid: String, suffix: String) = "$suffix$uid"
 
-    fun hasPinConfigured(context: Context, uid: String): Boolean {
+    // --- Salted PBKDF2 PIN Hashing (Zero plaintext PIN on disk or cloud) ---
+
+    suspend fun hasPinConfigured(context: Context, uid: String): Boolean {
         if (uid.isBlank()) return false
-        val p = prefs(context)
-        return !p.getString("pin_hash_$uid", null).isNullOrBlank() &&
-            !p.getString("pin_salt_$uid", null).isNullOrBlank()
+        return withContext(Dispatchers.IO) {
+            val p = prefs(context)
+            val algo = p.getString(pinKey(uid, KEY_PIN_ALGO), null)
+            val salt = p.getString(pinKey(uid, KEY_PIN_SALT), null)
+            val hash = p.getString(pinKey(uid, KEY_PIN_HASH), null)
+            algo.isNotBlank() && salt.isNotBlank() && hash.isNotBlank()
+        }
     }
 
-    fun savePin(context: Context, uid: String, rawPin: String): Boolean {
+    suspend fun savePin(context: Context, uid: String, rawPin: String): Boolean {
         val clean = rawPin.trim()
         if (uid.isBlank() || clean.length !in 4..8 || !clean.all { it.isDigit() }) {
             return false
         }
-        val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
-        val hash = computeSaltedHash(salt, clean)
-        prefs(context).edit()
-            .putString("pin_salt_$uid", Base64.encodeToString(salt, Base64.NO_WRAP))
-            .putString("pin_hash_$uid", Base64.encodeToString(hash, Base64.NO_WRAP))
-            .apply()
-        return true
-    }
-
-    fun verifyPin(context: Context, uid: String, candidatePin: String): Boolean {
-        val clean = candidatePin.trim()
-        if (uid.isBlank() || clean.isEmpty()) return false
-        val p = prefs(context)
-        val saltB64 = p.getString("pin_salt_$uid", null) ?: return false
-        val hashB64 = p.getString("pin_hash_$uid", null) ?: return false
-        return try {
-            val salt = Base64.decode(saltB64, Base64.NO_WRAP)
-            val expectedHash = Base64.decode(hashB64, Base64.NO_WRAP)
-            val candidateHash = computeSaltedHash(salt, clean)
-            MessageDigest.isEqual(expectedHash, candidateHash)
-        } catch (_: Exception) {
-            false
+        return withContext(Dispatchers.IO) {
+            val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+            val algo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                ALGO_PBKDF2_SHA256
+            } else {
+                ALGO_PBKDF2_SHA1
+            }
+            val hash = computePbkdf2Hash(algo, salt, clean)
+            prefs(context).edit()
+                .putString(pinKey(uid, KEY_PIN_ALGO), algo)
+                .putString(pinKey(uid, KEY_PIN_SALT), Base64.encodeToString(salt, Base64.NO_WRAP))
+                .putString(pinKey(uid, KEY_PIN_HASH), Base64.encodeToString(hash, Base64.NO_WRAP))
+                .commit()
+            true
         }
     }
 
-    fun clearPin(context: Context, uid: String) {
-        if (uid.isBlank()) return
-        prefs(context).edit()
-            .remove("pin_salt_$uid")
-            .remove("pin_hash_$uid")
-            .apply()
+    suspend fun verifyPin(context: Context, uid: String, candidatePin: String): Boolean {
+        val clean = candidatePin.trim()
+        if (uid.isBlank() || clean.isEmpty()) return false
+        return withContext(Dispatchers.IO) {
+            val p = prefs(context)
+            val algo = p.getString(pinKey(uid, KEY_PIN_ALGO), null) ?: return@withContext false
+            val saltB64 = p.getString(pinKey(uid, KEY_PIN_SALT), null) ?: return@withContext false
+            val hashB64 = p.getString(pinKey(uid, KEY_PIN_HASH), null) ?: return@withContext false
+            val salt = Base64.decode(saltB64, Base64.NO_WRAP)
+            val expectedHash = Base64.decode(hashB64, Base64.NO_WRAP)
+            val candidateHash = when (algo) {
+                ALGO_PBKDF2_SHA256 -> computePbkdf2Hash(ALGO_PBKDF2_SHA256, salt, clean)
+                ALGO_PBKDF2_SHA1 -> computePbkdf2Hash(ALGO_PBKDF2_SHA1, salt, clean)
+                ALGO_LEGACY_SHA256 -> computeLegacySha256Hash(salt, clean)
+                else -> return@withContext false
+            }
+            val match = MessageDigest.isEqual(expectedHash, candidateHash)
+            // Auto-rehash legacy SHA-256 format ke PBKDF2 saat verifikasi berhasil
+            if (match && algo == ALGO_LEGACY_SHA256) {
+                val newSalt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+                val newAlgo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    ALGO_PBKDF2_SHA256
+                } else {
+                    ALGO_PBKDF2_SHA1
+                }
+                val newHash = computePbkdf2Hash(newAlgo, newSalt, clean)
+                p.edit()
+                    .putString(pinKey(uid, KEY_PIN_ALGO), newAlgo)
+                    .putString(pinKey(uid, KEY_PIN_SALT), Base64.encodeToString(newSalt, Base64.NO_WRAP))
+                    .putString(pinKey(uid, KEY_PIN_HASH), Base64.encodeToString(newHash, Base64.NO_WRAP))
+                    .commit()
+            }
+            // Auto-rehash pbkdf2_sha1 ke pbkdf2_sha256 saat di API 26+
+            if (match && algo == ALGO_PBKDF2_SHA1 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val newSalt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+                val newHash = computePbkdf2Hash(ALGO_PBKDF2_SHA256, newSalt, clean)
+                p.edit()
+                    .putString(pinKey(uid, KEY_PIN_ALGO), ALGO_PBKDF2_SHA256)
+                    .putString(pinKey(uid, KEY_PIN_SALT), Base64.encodeToString(newSalt, Base64.NO_WRAP))
+                    .putString(pinKey(uid, KEY_PIN_HASH), Base64.encodeToString(newHash, Base64.NO_WRAP))
+                    .commit()
+            }
+            match
+        }
     }
 
-    private fun computeSaltedHash(salt: ByteArray, pin: String): ByteArray {
+    suspend fun clearPin(context: Context, uid: String) {
+        if (uid.isBlank()) return
+        withContext(Dispatchers.IO) {
+            prefs(context).edit()
+                .remove(pinKey(uid, KEY_PIN_ALGO))
+                .remove(pinKey(uid, KEY_PIN_SALT))
+                .remove(pinKey(uid, KEY_PIN_HASH))
+                .commit()
+        }
+    }
+
+    private fun computePbkdf2Hash(algo: String, salt: ByteArray, pin: String): ByteArray {
+        val algorithm = if (algo == ALGO_PBKDF2_SHA256) "PBKDF2WithHmacSHA256" else "PBKDF2WithHmacSHA1"
+        val spec = PBEKeySpec(pin.toCharArray(), salt, PBKDF2_ITERATIONS, PBKDF2_KEY_LENGTH)
+        val factory = SecretKeyFactory.getInstance(algorithm)
+        return factory.generateSecret(spec).encoded
+    }
+
+    private fun computeLegacySha256Hash(salt: ByteArray, pin: String): ByteArray {
         val digest = MessageDigest.getInstance("SHA-256")
         digest.update(salt)
         return digest.digest(pin.toByteArray(Charsets.UTF_8))
@@ -162,6 +233,12 @@ object SecureStorage {
     }
 
     fun clearUserSecrets(context: Context, uid: String) {
-        clearPin(context, uid)
+        if (uid.isBlank()) return
+        val p = prefs(context)
+        p.edit()
+            .remove(pinKey(uid, KEY_PIN_ALGO))
+            .remove(pinKey(uid, KEY_PIN_SALT))
+            .remove(pinKey(uid, KEY_PIN_HASH))
+            .apply()
     }
 }

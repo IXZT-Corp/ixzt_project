@@ -203,7 +203,7 @@ internal fun DevCategoryAVerification(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable {
-                        onMassVerify(allUsers.map { it.userId }, activeBadge.takeIf { it != VerifiedBadgeType.NONE } ?: VerifiedBadgeType.BLUE)
+                        onMassVerify(allUsers.map { it.userId }, activeBadge)
                     }
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,

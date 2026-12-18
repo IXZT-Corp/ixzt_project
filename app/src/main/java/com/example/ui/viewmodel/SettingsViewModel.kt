@@ -156,11 +156,14 @@ class SettingsViewModel(
     }
 
     fun configureEncryptedPin(context: Context, rawPin: String) {
-        if (SecureStorage.savePin(context, currentUserId, rawPin)) {
-            updateSettings(mapOf("chatLockPin" to "CONFIGURED"))
-            coordinator.showToast("PIN Keamanan terenkripsi (SHA-256) berhasil disimpan")
-        } else {
-            coordinator.showError("PIN harus terdiri dari 4–8 angka.")
+        viewModelScope.launch {
+            val ok = SecureStorage.savePin(context, currentUserId, rawPin)
+            if (ok) {
+                updateSettings(mapOf("chatLockPin" to "CONFIGURED"))
+                coordinator.showToast("PIN Keamanan terenkripsi (PBKDF2) berhasil disimpan")
+            } else {
+                coordinator.showError("PIN harus terdiri dari 4–8 angka.")
+            }
         }
     }
 
