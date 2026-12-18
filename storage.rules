@@ -1,0 +1,70 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isPermanentDev() {
+      return isSignedIn() &&
+             request.auth.token.email.lower() == 'xaztanvardigo@gmail.com' &&
+             request.auth.token.email_verified == true;
+    }
+
+    function isSafeMediaSize(maxMb) {
+      return request.resource != null &&
+             request.resource.size > 0 &&
+             request.resource.size <= maxMb * 1024 * 1024;
+    }
+
+    function isAllowedUserMediaType() {
+      return request.resource.contentType.matches('image/.*') ||
+             request.resource.contentType.matches('audio/.*') ||
+             request.resource.contentType.matches('video/.*') ||
+             request.resource.contentType == 'application/pdf';
+    }
+
+    function isAllowedChatAttachmentType() {
+      return isAllowedUserMediaType() ||
+             request.resource.contentType == 'text/plain' ||
+             request.resource.contentType == 'application/octet-stream';
+    }
+
+    // Default deny across entire bucket
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    // User profile avatars, banners, and personal exports
+    match /users/{userId}/{allPaths=**} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() &&
+                      (request.auth.uid == userId || isPermanentDev()) &&
+                      isSafeMediaSize(15) &&
+                      isAllowedUserMediaType();
+      allow delete: if isSignedIn() &&
+                       (request.auth.uid == userId || isPermanentDev());
+    }
+
+    // Chat media, voice notes, and safe document attachments
+    match /chats/{chatId}/{allPaths=**} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() &&
+                      isSafeMediaSize(25) &&
+                      isAllowedChatAttachmentType();
+      allow delete: if isSignedIn() && isPermanentDev();
+    }
+
+    // 24-hour iOS 17 Stories media
+    match /stories/{userId}/{allPaths=**} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() &&
+                      (request.auth.uid == userId || isPermanentDev()) &&
+                      isSafeMediaSize(25) &&
+                      isAllowedUserMediaType();
+      allow delete: if isSignedIn() &&
+                       (request.auth.uid == userId || isPermanentDev());
+    }
+  }
+}

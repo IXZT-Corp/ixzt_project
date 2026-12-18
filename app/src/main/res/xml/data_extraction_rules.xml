@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="ixzt_secure_prefs.xml" />
+        <exclude domain="sharedpref" path="ixzt_secure_accounts.xml" />
+        <exclude domain="sharedpref" path="androidx.security.crypto.EncryptedSharedPreferences.xml" />
+        <exclude domain="file" path="vn_secure" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="ixzt_secure_prefs.xml" />
+        <exclude domain="sharedpref" path="ixzt_secure_accounts.xml" />
+        <exclude domain="sharedpref" path="androidx.security.crypto.EncryptedSharedPreferences.xml" />
+        <exclude domain="file" path="vn_secure" />
+    </device-transfer>
+</data-extraction-rules>

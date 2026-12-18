@@ -1,0 +1,421 @@
+{
+  "entities": {
+    "UserPrivate": {
+      "title": "UserPrivate",
+      "description": "Private user account, XZT-ID, privacy settings, Chat Lock PIN hash, and Bubble Studio preferences.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID" },
+        "xztId": { "type": "string", "description": "Unique XZT-ID handle" },
+        "username": { "type": "string", "description": "Lowercase @username handle" },
+        "displayName": { "type": "string", "description": "User display name" },
+        "email": { "type": "string", "description": "User email (PII isolated)" },
+        "bio": { "type": "string", "description": "Profile bio" },
+        "avatarEmoji": { "type": "string", "description": "Profile avatar emoji or monogram" },
+        "avatarPhotoBase64": { "type": "string", "description": "Compressed gallery profile photo Base64" },
+        "bannerPhotoBase64": { "type": "string", "description": "Compressed gallery profile banner Base64" },
+        "ghostMode": { "type": "boolean", "description": "Ghost Mode toggle" },
+        "antiDeleteEnabled": { "type": "boolean", "description": "Anti-Delete Vault toggle" },
+        "readReceiptsEnabled": { "type": "boolean", "description": "Send blue read receipts" },
+        "lastSeenVisibility": { "type": "string", "enum": ["EVERYONE", "CONTACTS", "NOBODY"] },
+        "avatarVisibility": { "type": "string", "enum": ["EVERYONE", "CONTACTS", "NOBODY"] },
+        "bioVisibility": { "type": "string", "enum": ["EVERYONE", "CONTACTS", "NOBODY"] },
+        "groupAddPermission": { "type": "string", "enum": ["EVERYONE", "CONTACTS", "NOBODY"] },
+        "chatLockPin": { "type": "string", "description": "PIN configured marker (actual PIN stored locally as salted SHA-256 hash in EncryptedSharedPreferences)" },
+        "accentTheme": { "type": "string", "enum": ["IOS_BLUE", "VIOLET_NEON", "EMERALD", "CRIMSON", "MONOCHROME"] },
+        "bubbleStyle": { "type": "string", "enum": ["SOLID", "GRADIENT", "GLASS"] },
+        "bubbleCornerRadius": { "type": "integer" },
+        "wallpaperId": { "type": "string" },
+        "darkModeEnabled": { "type": "boolean" },
+        "blockedUserIds": { "type": "array" },
+        "pinnedChatIds": { "type": "array" },
+        "contactUids": { "type": "array" },
+        "directChatPermission": { "type": "string", "enum": ["EVERYONE", "APPROVAL"] },
+        "appLanguage": { "type": "string" },
+        "customLists": { "type": "array" },
+        "settingsBlobJson": { "type": "string" },
+        "role": { "type": "string", "description": "Account role (USER or permanent_developer)" },
+        "developer": { "type": "boolean" },
+        "developerModeActive": { "type": "boolean" },
+        "verified": { "type": "boolean" },
+        "verifiedBadgeType": { "type": "string", "enum": ["NONE", "BLUE", "GOLD", "CREATOR"] },
+        "banned": { "type": "boolean" },
+        "banReason": { "type": "string" },
+        "suspendedUntilEpochMs": { "type": "integer" },
+        "shadowBanned": { "type": "boolean" },
+        "forceLogoutAtEpochMs": { "type": "integer" },
+        "vipGranted": { "type": "boolean" },
+        "customFlair": { "type": "string" },
+        "devWarningMessage": { "type": "string" },
+        "devWarningNonce": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "xztId", "username", "displayName", "createdAt", "updatedAt"]
+    },
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Public non-PII user directory record for @username and XZT-ID discovery.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "xztId": { "type": "string" },
+        "username": { "type": "string" },
+        "displayName": { "type": "string" },
+        "bio": { "type": "string" },
+        "avatarEmoji": { "type": "string" },
+        "avatarPhotoBase64": { "type": "string" },
+        "bannerPhotoBase64": { "type": "string" },
+        "onlineStatus": { "type": "string", "enum": ["ONLINE", "RECENTLY", "HIDDEN"] },
+        "discoverable": { "type": "boolean" },
+        "directChatPermission": { "type": "string", "enum": ["EVERYONE", "APPROVAL"] },
+        "developer": { "type": "boolean" },
+        "developerModeActive": { "type": "boolean" },
+        "verified": { "type": "boolean" },
+        "verifiedBadgeType": { "type": "string", "enum": ["NONE", "BLUE", "GOLD", "CREATOR"] },
+        "vipGranted": { "type": "boolean" },
+        "customFlair": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "xztId", "username", "displayName", "discoverable", "createdAt", "updatedAt"]
+    },
+    "ChatRoom": {
+      "title": "ChatRoom",
+      "description": "Direct, Group, Community Channel, or AI chat room with Watch Party and Mini-Game state.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "chatType": { "type": "string", "enum": ["DIRECT", "GROUP", "CHANNEL", "AI_SPACE", "SAVED"] },
+        "ownerId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "adminUids": { "type": "array" },
+        "publicChannel": { "type": "boolean" },
+        "inviteCode": { "type": "string" },
+        "description": { "type": "string" },
+        "channelHandle": { "type": "string" },
+        "verified": { "type": "boolean" },
+        "verifiedBadgeType": { "type": "string", "enum": ["NONE", "BLUE", "GOLD", "CREATOR"] },
+        "systemGroup": { "type": "boolean" },
+        "forcePinned": { "type": "boolean" },
+        "boostScore": { "type": "integer" },
+        "onlyAdminsCanPost": { "type": "boolean" },
+        "moderatorUids": { "type": "array" },
+        "avatarEmoji": { "type": "string" },
+        "lastMessageText": { "type": "string" },
+        "lastMessageSenderId": { "type": "string" },
+        "lastMessageAt": { "type": "string", "format": "date-time" },
+        "pinnedMessageIds": { "type": "array" },
+        "disappearTimerSeconds": { "type": "integer" },
+        "locked": { "type": "boolean" },
+        "typingUids": { "type": "array" },
+        "recordingUids": { "type": "array" },
+        "watchPartyUrl": { "type": "string" },
+        "watchPartyTitle": { "type": "string" },
+        "watchPartyPlaying": { "type": "boolean" },
+        "watchPartyPositionMs": { "type": "integer" },
+        "watchPartyUpdatedBy": { "type": "string" },
+        "activeGameType": { "type": "string", "enum": ["NONE", "TICTACTOE", "RPS", "WORDGUESS"] },
+        "activeGameState": { "type": "string" },
+        "activeGameTurnUid": { "type": "string" },
+        "activeGameScoreSummary": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "chatType", "ownerId", "memberUids", "adminUids", "publicChannel", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Real-time message supporting text, voice note waveform, HD media, View Once, files, stickers, replies, edits, and reactions.",
+      "type": "object",
+      "properties": {
+        "chatId": { "type": "string" },
+        "authorUid": { "type": "string" },
+        "senderType": { "type": "string", "enum": ["USER", "AI", "SYSTEM"] },
+        "senderName": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "messageType": { "type": "string", "enum": ["TEXT", "VOICE_NOTE", "IMAGE", "VIDEO", "FILE", "STICKER", "GAME_EVENT", "LOCATION", "POLL"] },
+        "text": { "type": "string" },
+        "mediaTitle": { "type": "string" },
+        "mediaMimeOrExt": { "type": "string" },
+        "mediaSizeBytes": { "type": "integer" },
+        "mediaDataBase64": { "type": "string" },
+        "mediaUrl": { "type": "string" },
+        "hdOriginal": { "type": "boolean" },
+        "viewOnce": { "type": "boolean" },
+        "viewOnceOpened": { "type": "boolean" },
+        "viewedByUids": { "type": "array" },
+        "voiceDurationSec": { "type": "integer" },
+        "voiceWaveform": { "type": "array" },
+        "replyToMessageId": { "type": "string" },
+        "replyToPreview": { "type": "string" },
+        "replyToSender": { "type": "string" },
+        "edited": { "type": "boolean" },
+        "pinned": { "type": "boolean" },
+        "deletedForAll": { "type": "boolean" },
+        "deliveryStatus": { "type": "string", "enum": ["SENT", "DELIVERED", "READ"] },
+        "readByUids": { "type": "array" },
+        "reactionEntries": { "type": "array" },
+        "pollOptions": { "type": "array" },
+        "pollVotes": { "type": "array" },
+        "locationLat": { "type": "number" },
+        "locationLng": { "type": "number" },
+        "locationAddress": { "type": "string" },
+        "liveExpiresAtEpochMs": { "type": "integer" },
+        "expiresAtEpochMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["chatId", "authorUid", "senderType", "senderName", "memberUids", "messageType", "text", "createdAt", "updatedAt"]
+    },
+    "ScheduledMessage": {
+      "title": "ScheduledMessage",
+      "description": "User-authored scheduled message pending automatic delivery.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "chatId": { "type": "string" },
+        "text": { "type": "string" },
+        "scheduledForEpochMs": { "type": "integer" },
+        "status": { "type": "string", "enum": ["PENDING", "SENT", "CANCELLED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "chatId", "text", "scheduledForEpochMs", "status", "createdAt", "updatedAt"]
+    },
+    "DeletedVaultItem": {
+      "title": "DeletedVaultItem",
+      "description": "Anti-delete local/cloud vault record for unsent messages captured when Anti-Delete is active.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "chatId": { "type": "string" },
+        "chatTitle": { "type": "string" },
+        "originalSender": { "type": "string" },
+        "originalText": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "chatId", "chatTitle", "originalSender", "originalText", "createdAt"]
+    },
+    "StoryPost": {
+      "title": "StoryPost",
+      "description": "24-hour iOS 17 Story with typography caption and background music track.",
+      "type": "object",
+      "properties": {
+        "authorUid": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorAvatarEmoji": { "type": "string" },
+        "caption": { "type": "string" },
+        "musicTitle": { "type": "string" },
+        "musicArtist": { "type": "string" },
+        "backgroundPreset": { "type": "string" },
+        "fontStyle": { "type": "string" },
+        "imageBase64": { "type": "string" },
+        "viewerUids": { "type": "array" },
+        "boosted": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "globalDevStatus": { "type": "boolean" },
+        "authorVerified": { "type": "boolean" },
+        "authorVerifiedBadgeType": { "type": "string" },
+        "authorDevVisible": { "type": "boolean" },
+        "expiresAtEpochMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorUid", "authorName", "backgroundPreset", "active", "expiresAtEpochMs", "createdAt", "updatedAt"]
+    },
+    "CallSession": {
+      "title": "CallSession",
+      "description": "WebRTC / VoIP voice and video call signaling session.",
+      "type": "object",
+      "properties": {
+        "chatId": { "type": "string" },
+        "callerUid": { "type": "string" },
+        "callerName": { "type": "string" },
+        "calleeUid": { "type": "string" },
+        "participantUids": { "type": "array" },
+        "callType": { "type": "string", "enum": ["VOICE", "VIDEO"] },
+        "status": { "type": "string", "enum": ["RINGING", "ACTIVE", "ENDED", "DECLINED"] },
+        "offerSdp": { "type": "string" },
+        "answerSdp": { "type": "string" },
+        "muted": { "type": "boolean" },
+        "videoEnabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["chatId", "callerUid", "callerName", "calleeUid", "participantUids", "callType", "status", "createdAt", "updatedAt"]
+    },
+    "ContactRequest": {
+      "title": "ContactRequest",
+      "description": "Friend/Contact request when directChatPermission is APPROVAL.",
+      "type": "object",
+      "properties": {
+        "fromUid": { "type": "string" },
+        "fromName": { "type": "string" },
+        "fromUsername": { "type": "string" },
+        "fromAvatarEmoji": { "type": "string" },
+        "toUid": { "type": "string" },
+        "toName": { "type": "string" },
+        "toUsername": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "ACCEPTED", "DECLINED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fromUid", "fromName", "toUid", "status", "createdAt", "updatedAt"]
+    },
+    "AppConfig": {
+      "title": "AppConfig",
+      "description": "Global application kill switches, remote version enforcement, VIP overrides, and Dynamic Island broadcasts controlled exclusively by Permanent Developer.",
+      "type": "object",
+      "properties": {
+        "maintenanceMode": { "type": "boolean" },
+        "maintenanceMessage": { "type": "string" },
+        "minAppVersionCode": { "type": "integer" },
+        "forceUpdateEnabled": { "type": "boolean" },
+        "updateTitle": { "type": "string" },
+        "updateNotes": { "type": "string" },
+        "videoCallEnabled": { "type": "boolean" },
+        "voiceCallEnabled": { "type": "boolean" },
+        "viewOnceEnabled": { "type": "boolean" },
+        "channelCreateEnabled": { "type": "boolean" },
+        "maxUploadMbUser": { "type": "integer" },
+        "vipAllThemesFree": { "type": "boolean" },
+        "vipAllIconsFree": { "type": "boolean" },
+        "officialPinnedChannelId": { "type": "string" },
+        "blockedKeywords": { "type": "array" },
+        "globalIslandTitle": { "type": "string" },
+        "globalIslandBody": { "type": "string" },
+        "globalIslandNonce": { "type": "integer" },
+        "globalTickerText": { "type": "string" },
+        "globalSlowModeSeconds": { "type": "integer" },
+        "storyCreateEnabled": { "type": "boolean" },
+        "aiAssistantEnabled": { "type": "boolean" },
+        "mediaUploadEnabled": { "type": "boolean" },
+        "globalScreenshotBlocked": { "type": "boolean" },
+        "registrationLocked": { "type": "boolean" },
+        "registrationLockedMessage": { "type": "string" },
+        "forcedAccentTheme": { "type": "string", "enum": ["NONE", "IOS_BLUE", "VIOLET_NEON", "EMERALD", "CRIMSON", "MONOCHROME"] },
+        "onlyVerifiedCanPostCommunity": { "type": "boolean" },
+        "autoJoinChatIds": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["updatedAt"]
+    },
+    "GlobalAnnouncement": {
+      "title": "GlobalAnnouncement",
+      "description": "Real-time global pop-up announcements published by Permanent Developer.",
+      "type": "object",
+      "properties": {
+        "authorUid": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "actionLabel": { "type": "string" },
+        "actionDeepLink": { "type": "string" },
+        "imageBase64": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorUid", "title", "body", "active", "createdAt", "updatedAt"]
+    },
+    "DeveloperReport": {
+      "title": "DeveloperReport",
+      "description": "User bug reports, channel abuse reports, and feedback sent to Permanent Developer.",
+      "type": "object",
+      "properties": {
+        "reporterUid": { "type": "string" },
+        "reporterName": { "type": "string" },
+        "targetType": { "type": "string" },
+        "targetId": { "type": "string" },
+        "targetName": { "type": "string" },
+        "reason": { "type": "string" },
+        "status": { "type": "string", "enum": ["OPEN", "RESOLVED", "DISMISSED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterUid", "reporterName", "targetType", "reason", "status", "createdAt", "updatedAt"]
+    },
+    "DeveloperAuditLog": {
+      "title": "DeveloperAuditLog",
+      "description": "Immutable administrative action log generated by Permanent Developer.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string" },
+        "actorEmail": { "type": "string" },
+        "action": { "type": "string" },
+        "targetId": { "type": "string" },
+        "detail": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorEmail", "action", "targetId", "detail", "createdAt"]
+    },
+    "UsernameLock": {
+      "title": "UsernameLock",
+      "description": "Atomic unique reservation document keyed by lowercase username to prevent handle collisions.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPrivate" },
+      "description": "Owner-isolated user profile, privacy controls, and Bubble Studio preferences."
+    },
+    "/users/{userId}/scheduled_messages/{scheduledId}": {
+      "schema": { "$ref": "#/entities/ScheduledMessage" },
+      "description": "Owner-isolated scheduled messages."
+    },
+    "/users/{userId}/anti_delete_vault/{vaultId}": {
+      "schema": { "$ref": "#/entities/DeletedVaultItem" },
+      "description": "Owner-isolated Anti-Delete Vault entries."
+    },
+    "/public_directory/{userId}": {
+      "schema": { "$ref": "#/entities/PublicProfile" },
+      "description": "Public non-PII handle directory for @username and XZT-ID lookup."
+    },
+    "/usernames/{username}": {
+      "schema": { "$ref": "#/entities/UsernameLock" },
+      "description": "Atomic unique username lock collection (single-doc get/create/delete)."
+    },
+    "/chats/{chatId}": {
+      "schema": { "$ref": "#/entities/ChatRoom" },
+      "description": "Chat room metadata, Watch Party state, and Mini-Game state."
+    },
+    "/chats/{chatId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Messages belonging to a chat room with denormalized memberUids."
+    },
+    "/stories/{storyId}": {
+      "schema": { "$ref": "#/entities/StoryPost" },
+      "description": "24-hour iOS 17 Stories with music metadata."
+    },
+    "/calls/{callId}": {
+      "schema": { "$ref": "#/entities/CallSession" },
+      "description": "WebRTC call signaling documents."
+    },
+    "/contact_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/ContactRequest" },
+      "description": "Peer contact / chat approval requests."
+    },
+    "/app_config/{docId}": {
+      "schema": { "$ref": "#/entities/AppConfig" },
+      "description": "Global application settings readable by users and writable only by Permanent Developer."
+    },
+    "/global_announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/GlobalAnnouncement" },
+      "description": "Active pop-up announcements readable by signed-in users and managed by Permanent Developer."
+    },
+    "/developer_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/DeveloperReport" },
+      "description": "User reports and feedback readable/managed exclusively by Permanent Developer."
+    },
+    "/developer_audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/DeveloperAuditLog" },
+      "description": "Append-only developer audit log."
+    }
+  }
+}

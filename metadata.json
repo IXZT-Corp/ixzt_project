@@ -1,0 +1,6 @@
+{
+  "name": "iXZT",
+  "description": "Real-time iOS 17 styled messaging app with integrated @ai assistant, voice notes, view-once media, stories, watch party, mini-games, and privacy suite.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
