@@ -85,6 +85,8 @@ object SecureStorage {
     }
 
     // --- Salted SHA-256 PIN Storage (Zero plaintext PIN on disk or cloud) ---
+    // shortcut: one salted SHA-256 round is enough only while these prefs stay inside Keystore-backed
+    // EncryptedSharedPreferences; upgrade to PBKDF2WithHmacSHA256 (versioned key + lazy rehash) if a hash ever leaves that storage
 
     fun hasPinConfigured(context: Context, uid: String): Boolean {
         if (uid.isBlank()) return false

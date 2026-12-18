@@ -1,6 +1,7 @@
 package com.example.core
 
 import android.content.Context
+import android.content.ContextWrapper
 import android.os.Build
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
@@ -9,6 +10,13 @@ import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+
+// LocalContext inside a Compose Dialog is a ContextThemeWrapper, not the Activity
+internal tailrec fun Context?.findFragmentActivity(): FragmentActivity? = when (this) {
+    is FragmentActivity -> this
+    is ContextWrapper -> baseContext.findFragmentActivity()
+    else -> null
+}
 
 object BiometricHelper {
 
@@ -23,13 +31,19 @@ object BiometricHelper {
     }
 
     fun authenticate(
-        activity: FragmentActivity,
+        context: Context,
         title: String,
         subtitle: String,
         onSuccess: () -> Unit,
         onFallbackToPin: () -> Unit,
-        onError: (String) -> Unit
+        onError: (String) -> Unit,
+        onFailed: () -> Unit = {}
     ) {
+        val activity = context.findFragmentActivity()
+        if (activity == null) {
+            onFallbackToPin()
+            return
+        }
         val manager = BiometricManager.from(activity)
         val hasStrongBiometric = manager.canAuthenticate(BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
         val hasDeviceOrBiometric = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -65,6 +79,10 @@ object BiometricHelper {
                         BiometricPrompt.ERROR_HW_UNAVAILABLE -> onFallbackToPin()
                         else -> onError(errString.toString())
                     }
+                }
+
+                override fun onAuthenticationFailed() {
+                    onFailed()
                 }
             }
         )

@@ -86,7 +86,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.fragment.app.FragmentActivity
 import com.example.core.BiometricHelper
 import com.example.core.SecureStorage
 import com.example.core.formatClockTime
@@ -661,23 +660,17 @@ fun ChatLockPinDialog(
                                 .clickable(enabled = keyEnabled) {
                                     errorMsg = null
                                     when (k) {
-                                        "FaceID" -> {
-                                            val activity = context as? FragmentActivity
-                                            if (activity != null) {
-                                                BiometricHelper.authenticate(
-                                                    activity = activity,
-                                                    title = "Verifikasi Biometrik iXZT",
-                                                    subtitle = "Gunakan sidik jari atau wajah untuk membuka akses",
-                                                    onSuccess = onSuccess,
-                                                    onFallbackToPin = {
-                                                        errorMsg = "Silakan masukkan PIN 4 digit Anda"
-                                                    },
-                                                    onError = { msg -> errorMsg = msg }
-                                                )
-                                            } else {
-                                                errorMsg = "Biometrik tidak tersedia, gunakan PIN 4 digit"
-                                            }
-                                        }
+                                        "FaceID" -> BiometricHelper.authenticate(
+                                            context = context,
+                                            title = "Verifikasi Biometrik iXZT",
+                                            subtitle = "Gunakan sidik jari atau wajah untuk membuka akses",
+                                            onSuccess = onSuccess,
+                                            onFallbackToPin = {
+                                                errorMsg = "Silakan masukkan PIN 4 digit Anda"
+                                            },
+                                            onError = { msg -> errorMsg = msg },
+                                            onFailed = { errorMsg = "Biometrik tidak dikenali, coba lagi" }
+                                        ),
                                         "DEL" -> if (entered.isNotEmpty()) entered = entered.dropLast(1)
                                         else -> {
                                             if (entered.length < 4) {
