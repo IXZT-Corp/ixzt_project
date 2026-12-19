@@ -89,6 +89,8 @@ class SettingsViewModel(
         }
         val previousUsername = (userPrivateState.value as? UiState.Success)?.data?.username.orEmpty()
         viewModelScope.launch {
+            // FAIL-CLOSED: verifikasi ketersediaan terlebih dahulu.
+            // Jika query gagal, checkUsernameAvailability mengembalikan Taken (bukan Available).
             val availability = if (cleanUser.equals(previousUsername.trim().lowercase(), ignoreCase = true)) {
                 UsernameCheckResult.Available
             } else {
@@ -96,6 +98,8 @@ class SettingsViewModel(
             }
             when (availability) {
                 UsernameCheckResult.Available -> {
+                    // Atomic reservation: check + claim dalam satu Firestore transaction.
+                    // Mencegah race condition ketika dua pengguna memilih username yang sama.
                     val payload = mutableMapOf<String, Any>(
                         "displayName" to cleanName,
                         "bio" to bio.trim().take(240),
@@ -104,9 +108,9 @@ class SettingsViewModel(
                     avatarPhotoBase64?.let { payload["avatarPhotoBase64"] = it.take(98_000) }
                     bannerPhotoBase64?.let { payload["bannerPhotoBase64"] = it.take(175_000) }
 
-                    socialRepo.claimUsernameAndUpdateProfile(
-                        previousUsername = previousUsername,
+                    socialRepo.reserveUsernameAtomically(
                         newUsername = cleanUser,
+                        previousUsername = previousUsername,
                         otherFields = payload
                     ).onSuccess {
                         _usernameCheckState.value = UsernameCheckResult.Idle
@@ -124,8 +128,10 @@ class SettingsViewModel(
                     coordinator.showError("Format @username tidak valid (3-24 karakter: a-z, 0-9, ., _).")
                 }
                 is UsernameCheckResult.NetworkError -> {
+                    // Tidak terjangkau karena checkUsernameAvailability sekarang fail-closed (Taken saat error),
+                    // tapi dipertahankan untuk keabsahan when pada sealed interface.
                     _usernameCheckState.value = availability
-                    coordinator.showError(availability.message)
+                    coordinator.showError(availability.message ?: "Gagal memverifikasi ketersediaan username.")
                 }
                 UsernameCheckResult.Idle,
                 UsernameCheckResult.Checking -> {

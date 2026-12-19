@@ -423,6 +423,9 @@ service cloud.firestore {
     }
 
     // 2B. Atomic @username Reservation Locks (Anti-Duplicate, Single-Doc Get Only)
+    // FAIL-CLOSED (IXZT-SEC-005): Create hanya diizinkan saat dokumen belum ada.
+    // Update tidak diizinkan (if false) untuk mencegah overwrite username oleh pengguna lain.
+    // Delete hanya oleh owner username atau Permanent Developer.
     match /usernames/{username} {
       allow get: if isSignedIn() && isValidUsername(username);
       allow list: if false;
