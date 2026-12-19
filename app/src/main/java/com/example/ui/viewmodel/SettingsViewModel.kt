@@ -205,10 +205,9 @@ class SettingsViewModel(
     }
 
     fun deleteAccountData(context: Context, onDone: () -> Unit) {
-        val currentUsername = (userPrivateState.value as? UiState.Success)?.data?.username.orEmpty()
         viewModelScope.launch {
             SavedAccountStore.removeAccount(context, currentUserId)
-            socialRepo.deleteAccountData(context, currentUsername)
+            socialRepo.deleteAccountData(context)
                 .onSuccess {
                     // Triggers Cloud Function cascadeDeleteUserData when credential is recent
                     runCatching { Firebase.auth.currentUser?.delete()?.await() }

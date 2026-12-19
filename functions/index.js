@@ -104,12 +104,13 @@ exports.cascadeDeleteUserData = functions.auth.user().onDelete(async (user) => {
   const callsSnap = await db.collection("calls").where("participantUids", "array-contains", uid).get();
   await batchDelete(callsSnap.docs);
 
-  // 6. Remove user from group/channel member lists or clean up SAVED/DIRECT rooms
+  // 6. Clean up personal SAVED/AI_SPACE rooms owned by this user, remove user from shared rooms,
+  //    and delete messages authored by the user in shared rooms.
   const chatsSnap = await db.collection("chats").where("memberUids", "array-contains", uid).get();
   for (const doc of chatsSnap.docs) {
     const data = doc.data() || {};
-    const isPersonalVault = data.chatType === "SAVED" && data.ownerId === uid;
-    if (isPersonalVault) {
+    const isPersonal = (data.chatType === "SAVED" || data.chatType === "AI_SPACE") && data.ownerId === uid;
+    if (isPersonal) {
       await db.recursiveDelete(doc.ref);
     } else {
       await doc.ref.update({
@@ -118,6 +119,10 @@ exports.cascadeDeleteUserData = functions.auth.user().onDelete(async (user) => {
         moderatorUids: FieldValue.arrayRemove(uid),
         updatedAt: FieldValue.serverTimestamp(),
       }).catch(() => {});
+      const ownMsgs = await doc.ref.collection("messages").where("authorUid", "==", uid).get();
+      for (const m of ownMsgs.docs) {
+        await m.ref.delete();
+      }
     }
   }
 
