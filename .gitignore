@@ -18,3 +18,7 @@ local.properties
 debug.keystore
 .android-preview/
 *-debug.log
+
+# Firebase configuration - berisi API key asli, jangan commit
+app/google-services.json
+
