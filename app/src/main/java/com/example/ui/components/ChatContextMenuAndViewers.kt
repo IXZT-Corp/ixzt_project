@@ -298,7 +298,7 @@ fun ViewOnceAndMediaDialog(
     onClose: () -> Unit
 ) {
     val msg = message ?: return
-    val bmp = rememberCachedBase64Bitmap(msg.mediaDataBase64)
+    val bmp = rememberCachedBase64Bitmap(msg.mediaUrl.ifBlank { msg.mediaDataBase64 })
     Dialog(
         onDismissRequest = onClose,
         properties = DialogProperties(usePlatformDefaultWidth = false)

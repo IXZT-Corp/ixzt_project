@@ -724,7 +724,7 @@ class ChatRoomViewModel(
                 voiceDurationSec = duration,
                 voiceWaveform = wave,
                 disappearTimerSeconds = chat.disappearTimerSeconds
-            )
+            ).onFailure { coordinator.showError(it.localizedMessage) }
         }
     }
 
@@ -739,7 +739,7 @@ class ChatRoomViewModel(
         _playingMessageId.value = msg.id
         val speed = _playbackSpeed.value
         coordinator.setIslandEvent(DynamicIslandEvent.PlayingVoiceNote(msg.senderName, speed))
-        vnPlayer?.playBase64(msg.mediaDataBase64, speed) {
+        vnPlayer?.playBase64(msg.mediaUrl.ifBlank { msg.mediaDataBase64 }, speed) {
             _playingMessageId.value = null
             if (coordinator.dynamicIsland.value is DynamicIslandEvent.PlayingVoiceNote) {
                 coordinator.setIslandEvent(DynamicIslandEvent.Idle)

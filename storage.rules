@@ -47,7 +47,15 @@ service firebase.storage {
                        (request.auth.uid == userId || isPermanentDev());
     }
 
-    // Chat media, voice notes, and safe document attachments
+    // Chat media, voice notes, and safe document attachments.
+    // shortcut: no membership check is possible here — Storage rules' firestore.get()
+    // can only read the DEFAULT Firestore database, and this project uses a named one,
+    // so any signed-in user can write to any chats/{chatId}/ path. Writes stay bounded
+    // by size/type limits and message docs themselves are membership-gated in
+    // firestore.rules. Upgrade path: add an isChatMember() check if Firebase ships
+    // named-database support in Storage rules. Download URLs stored in Firestore are
+    // bearer tokens that bypass read rules — store the Storage path and resolve it via
+    // the SDK instead if revocable per-user reads are ever required.
     match /chats/{chatId}/{allPaths=**} {
       allow read: if isSignedIn();
       allow write: if isSignedIn() &&

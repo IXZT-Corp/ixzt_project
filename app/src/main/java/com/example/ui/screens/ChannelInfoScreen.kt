@@ -85,7 +85,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.example.core.decodeBase64ToImageBitmap
+import com.example.core.rememberCachedBase64Bitmap
 import com.example.model.ChatMessage
 import com.example.model.ChatRoom
 import com.example.model.MessageType
@@ -489,11 +489,9 @@ fun ChannelInfoScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 items(mediaAndLinks.take(15), key = { it.id }) { msg ->
-                                    val bmp = remember(msg.mediaDataBase64) {
-                                        if (msg.messageType == MessageType.IMAGE.name || msg.messageType == MessageType.VIDEO.name) {
-                                            decodeBase64ToImageBitmap(msg.mediaDataBase64)
-                                        } else null
-                                    }
+                                    val bmp = if (msg.messageType == MessageType.IMAGE.name || msg.messageType == MessageType.VIDEO.name) {
+                                        rememberCachedBase64Bitmap(msg.mediaUrl.ifBlank { msg.mediaDataBase64 })
+                                    } else null
                                     Box(
                                         modifier = Modifier
                                             .size(84.dp)
@@ -696,7 +694,7 @@ fun ChannelInfoScreen(
                 }
                 items(otherFollowers, key = { "follower_$it" }) { memberUid ->
                     val prof = directory.firstOrNull { it.userId == memberUid }
-                    val memberBmp = remember(prof?.avatarPhotoBase64) { decodeBase64ToImageBitmap(prof?.avatarPhotoBase64.orEmpty()) }
+                    val memberBmp = rememberCachedBase64Bitmap(prof?.avatarPhotoBase64.orEmpty())
                     val roleBadge = when {
                         memberUid == chat.ownerId -> "Owner"
                         chat.adminUids.contains(memberUid) -> "Admin"

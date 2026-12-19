@@ -1,11 +1,14 @@
 package com.example.data
 
 import android.content.Context
+import android.util.Base64
 import android.util.Log
 import com.example.R
 import com.example.core.OperationType
 import com.example.core.PiiMasker
+import com.example.core.guessMediaContentType
 import com.example.core.handleFirestoreError
+import com.example.core.uploadMediaBytes
 import com.example.model.CallSession
 import com.example.model.ChatMessage
 import com.example.model.ChatRoom
@@ -31,6 +34,9 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
+
+// Must match storage.rules isSafeMediaSize(25)
+private const val MAX_CHAT_MEDIA_BYTES = 25L * 1024 * 1024
 
 class IxztChatRepository(
     private val db: FirebaseFirestore,
@@ -553,6 +559,29 @@ class IxztChatRepository(
             } else 0L
 
             val cleanText = text.take(4000)
+            // Media bytes go to Firebase Storage; Firestore keeps only the short download URL.
+            var storedMediaUrl = mediaUrl.take(1000)
+            var storedMediaB64 = mediaDataBase64.take(395000)
+            if (storedMediaUrl.isBlank() && mediaDataBase64.isNotBlank()) {
+                val bytes = try {
+                    Base64.decode(mediaDataBase64, Base64.DEFAULT)
+                } catch (_: Exception) {
+                    return Result.failure(IllegalStateException("Data media tidak valid."))
+                }
+                if (bytes.isEmpty() || bytes.size > MAX_CHAT_MEDIA_BYTES) {
+                    return Result.failure(IllegalStateException("Ukuran media melebihi batas 25 MB."))
+                }
+                storedMediaUrl = try {
+                    uploadMediaBytes("chats/$chatId/${msgRef.id}/media", bytes, guessMediaContentType(mediaMimeOrExt))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // No URL/bytes logging: exception text can embed signed download URLs
+                    Log.w("IxztChatRepository", "Media upload failed (${e.javaClass.simpleName})")
+                    return Result.failure(IllegalStateException("Gagal mengunggah media. Periksa koneksi lalu coba lagi."))
+                }
+                storedMediaB64 = ""
+            }
             val payload = mapOf(
                 "chatId" to chatId,
                 "authorUid" to uid,
@@ -564,8 +593,8 @@ class IxztChatRepository(
                 "mediaTitle" to mediaTitle.take(200),
                 "mediaMimeOrExt" to mediaMimeOrExt.take(40),
                 "mediaSizeBytes" to mediaSizeBytes.coerceAtLeast(0L),
-                "mediaDataBase64" to mediaDataBase64.take(395000),
-                "mediaUrl" to mediaUrl.take(1000),
+                "mediaDataBase64" to storedMediaB64,
+                "mediaUrl" to storedMediaUrl,
                 "hdOriginal" to hdOriginal,
                 "viewOnce" to viewOnce,
                 "viewOnceOpened" to false,
@@ -798,6 +827,7 @@ class IxztChatRepository(
                         "viewedByUids" to FieldValue.arrayUnion(uid),
                         "viewOnceOpened" to true,
                         "mediaDataBase64" to "",
+                        "mediaUrl" to "",
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 ).await()

@@ -30,9 +30,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.toBitmap
 import androidx.security.crypto.EncryptedFile
 import androidx.security.crypto.MasterKey
+import coil.imageLoader
+import coil.request.ImageRequest
+import coil.request.SuccessResult
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
@@ -283,6 +288,22 @@ fun decodeBase64ToImageBitmap(base64: String): ImageBitmap? {
 
 @Composable
 fun rememberCachedBase64Bitmap(base64: String): ImageBitmap? {
+    if (base64.startsWith("http")) {
+        // New format: Firebase Storage download URL (legacy data stays Base64)
+        val context = LocalContext.current
+        val state by produceState<ImageBitmap?>(initialValue = IxztBitmapCache.get(base64), key1 = base64) {
+            IxztBitmapCache.get(base64)?.let { hit ->
+                value = hit
+                return@produceState
+            }
+            val result = context.imageLoader.execute(ImageRequest.Builder(context).data(base64).build())
+            val bmp = (result as? SuccessResult)?.drawable?.toBitmap()?.asImageBitmap()?.also {
+                IxztBitmapCache.put(base64, it)
+            }
+            value = bmp
+        }
+        return state
+    }
     val cached = if (base64.isBlank()) null else IxztBitmapCache.get(base64)
     val state by produceState<ImageBitmap?>(initialValue = cached, key1 = base64) {
         if (base64.isBlank()) {
@@ -639,12 +660,35 @@ class VoiceNotePlayer(private val context: Context) {
         speed: Float,
         onCompletion: () -> Unit
     ) {
+        // Accepts legacy Base64 or a new-format https:// Storage download URL
         stop()
         if (base64.isBlank()) {
             playFallbackSynthPulse(onCompletion)
             return
         }
         try {
+            if (base64.startsWith("http")) {
+                val mp = MediaPlayer()
+                mediaPlayer = mp
+                mp.setDataSource(base64)
+                mp.setOnPreparedListener { prepared ->
+                    try {
+                        prepared.playbackParams = PlaybackParams().setSpeed(speed)
+                    } catch (_: Exception) {}
+                    prepared.start()
+                }
+                mp.setOnCompletionListener {
+                    stop()
+                    onCompletion()
+                }
+                mp.setOnErrorListener { _, _, _ ->
+                    stop()
+                    playFallbackSynthPulse(onCompletion)
+                    true
+                }
+                mp.prepareAsync()
+                return
+            }
             val audioBytes = Base64.decode(base64, Base64.DEFAULT)
             val memorySource = object : MediaDataSource() {
                 override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {

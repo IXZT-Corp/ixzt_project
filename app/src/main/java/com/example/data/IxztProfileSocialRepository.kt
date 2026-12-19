@@ -1,9 +1,11 @@
 package com.example.data
 
 import android.content.Context
+import android.util.Base64
 import com.example.R
 import com.example.core.OperationType
 import com.example.core.handleFirestoreError
+import com.example.core.uploadMediaBytes
 import com.example.model.CallSession
 import com.example.model.ChatRoom
 import com.example.model.ChatType
@@ -33,6 +35,9 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
+
+// Must match storage.rules isSafeMediaSize(15) for /users/ paths
+private const val PROFILE_PHOTO_MAX_BYTES = 15L * 1024 * 1024
 
 class IxztProfileSocialRepository(
     private val db: FirebaseFirestore,
@@ -389,12 +394,41 @@ class IxztProfileSocialRepository(
         }
     }
 
+    /**
+     * Moves profile photos from Base64-in-Firestore to Firebase Storage. The Firestore fields
+     * keep their legacy names (`avatarPhotoBase64` / `bannerPhotoBase64`) so every existing
+     * reader keeps working: the value is now either an https:// download URL (new) or the old
+     * Base64 blob (legacy, re-uploaded on the next profile save).
+     * Throws if the upload fails — callers already map that to Result.failure.
+     */
+    private suspend fun resolveProfileMediaFields(uid: String, fields: Map<String, Any>): Map<String, Any> {
+        if (fields.keys.none { it == "avatarPhotoBase64" || it == "bannerPhotoBase64" }) return fields
+        val out = fields.toMutableMap()
+        for (key in listOf("avatarPhotoBase64", "bannerPhotoBase64")) {
+            val value = out[key] as? String ?: continue
+            if (value.isBlank() || value.startsWith("http")) continue // already a URL, or cleared
+            val bytes = try {
+                Base64.decode(value, Base64.DEFAULT)
+            } catch (_: Exception) {
+                continue // unreadable legacy blob: keep as-is, readers show the emoji fallback
+            }
+            if (bytes.isEmpty() || bytes.size > PROFILE_PHOTO_MAX_BYTES) continue
+            out[key] = uploadMediaBytes(
+                "users/$uid/profile/${key}_${System.currentTimeMillis()}.jpg",
+                bytes,
+                "image/jpeg"
+            )
+        }
+        return out
+    }
+
     suspend fun updateUserSettings(fields: Map<String, Any>): Result<Unit> {
         var path = "users"
         return try {
             val uid = requireUserId()
             path = "users/$uid"
-            val payload = fields.toMutableMap().apply {
+            val resolved = resolveProfileMediaFields(uid, fields)
+            val payload = resolved.toMutableMap().apply {
                 put("updatedAt", FieldValue.serverTimestamp())
             }
             db.collection("users").document(uid).update(payload).await()
@@ -404,9 +438,9 @@ class IxztProfileSocialRepository(
                 "avatarPhotoBase64", "bannerPhotoBase64", "xztId", "directChatPermission",
                 "developerModeActive"
             )
-            val publicUpdates = fields.filterKeys { it in publicKeys }.toMutableMap()
-            if (fields.containsKey("ghostMode")) {
-                val ghost = fields["ghostMode"] as? Boolean ?: false
+            val publicUpdates = resolved.filterKeys { it in publicKeys }.toMutableMap()
+            if (resolved.containsKey("ghostMode")) {
+                val ghost = resolved["ghostMode"] as? Boolean ?: false
                 publicUpdates["onlineStatus"] = if (ghost) "HIDDEN" else "ONLINE"
             }
             if (publicUpdates.isNotEmpty()) {
@@ -437,6 +471,10 @@ class IxztProfileSocialRepository(
             }
             path = "usernames/$cleanNew"
 
+            // Upload photos before the transaction (a failed transaction may leave an
+            // orphan Storage object, but never a half-written Firestore payload).
+            val resolvedOtherFields = resolveProfileMediaFields(uid, otherFields)
+
             db.runTransaction { tx ->
                 val newLockRef = db.collection("usernames").document(cleanNew)
                 val newLockSnap = tx.get(newLockRef)
@@ -464,7 +502,7 @@ class IxztProfileSocialRepository(
                 }
 
                 val now = FieldValue.serverTimestamp()
-                val userUpdates = otherFields.toMutableMap().apply {
+                val userUpdates = resolvedOtherFields.toMutableMap().apply {
                     put("username", cleanNew)
                     put("updatedAt", now)
                 }

@@ -469,7 +469,7 @@ fun MessageBubbleRow(
                                     }
                                 }
                             } else {
-                                val bmp = rememberCachedBase64Bitmap(message.mediaDataBase64)
+                                val bmp = rememberCachedBase64Bitmap(message.mediaUrl.ifBlank { message.mediaDataBase64 })
                                 if (bmp != null) {
                                     Box {
                                         Image(
@@ -607,7 +607,7 @@ fun MessageBubbleRow(
                                     }
                                 }
                             } else {
-                                val bmp = rememberCachedBase64Bitmap(message.mediaDataBase64)
+                                val bmp = rememberCachedBase64Bitmap(message.mediaUrl.ifBlank { message.mediaDataBase64 })
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
