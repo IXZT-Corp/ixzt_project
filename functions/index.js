@@ -201,3 +201,88 @@ exports.grantViewOnceAccess = functions.https.onCall(async (request) => {
     throw err;
   }
 });
+
+// ---------------------------------------------------------------------------
+// IXZT-SEC-005: Atomic username reservation (server-side validation)
+// Callable function: client calls it to atomically claim a username,
+// releasing the old username lock and updating profile/public_directory.
+// The transaction guarantees uniqueness: only one user can claim a given
+// username; if the lock already exists and belongs to another uid,
+// the function returns granted:false.
+// ---------------------------------------------------------------------------
+exports.claimUsername = functions.https.onCall(async (request) => {
+  const uid = request.auth && request.auth.uid;
+  if (!uid) {
+    return { error: "unauthenticated", message: "Harus terautentikasi." };
+  }
+  const data = request.data || {};
+  const newUsername = data.newUsername;
+  const previousUsername = data.previousUsername || "";
+  const otherFields = data.otherFields || {};
+
+  if (!newUsername || typeof newUsername !== "string") {
+    return { error: "invalid-argument", message: "newUsername diperlukan." };
+  }
+
+  const db = getNamedDb();
+
+  // Validate newUsername format: 3-24 chars of [a-z0-9._]
+  if (!/^[a-z0-9._]{3,24}$/.test(newUsername)) {
+    return { error: "invalid-argument", message: "Username harus 3-24 karakter (huruf kecil, angka, titik, underscore)." };
+  }
+
+  try {
+    await db.runTransaction(async (tx) => {
+      const newLockRef = db.collection("usernames").doc(newUsername);
+      const newLockSnap = await tx.get(newLockRef);
+      if (newLockSnap.exists()) {
+        const ownerUid = newLockSnap.data().uid;
+        if (ownerUid !== uid) {
+          throw new Error("Username sudah dipakai oleh pengguna lain.");
+        }
+      }
+
+      // Release old username lock if it belongs to this uid
+      if (previousUsername && previousUsername !== newUsername && /^[a-z0-9._]{3,24}$/.test(previousUsername)) {
+        const oldLockRef = db.collection("usernames").doc(previousUsername);
+        const oldSnap = await tx.get(oldLockRef);
+        if (oldSnap.exists() && oldSnap.data().uid === uid) {
+          await tx.delete(oldLockRef);
+        }
+      }
+
+      // Claim new username lock if not already present
+      if (!newLockSnap.exists()) {
+        await tx.set(newLockRef, {
+          uid,
+          createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+      }
+
+      // Update user profile
+      const userUpdates = { username: newUsername, updatedAt: admin.firestore.FieldValue.serverTimestamp() };
+      for (const [k, v] of Object.entries(otherFields)) {
+        userUpdates[k] = v;
+      }
+      await tx.update(db.collection("users").doc(uid), userUpdates);
+
+      // Update public_directory (only publicKeys)
+      const publicKeys = new Set(["displayName", "username", "bio", "avatarEmoji", "avatarPhotoBase64", "bannerPhotoBase64", "xztId", "directChatPermission", "developerModeActive"]);
+      const publicUpdates = {};
+      for (const [k, v] of Object.entries(userUpdates)) {
+        if (publicKeys.has(k)) publicUpdates[k] = v;
+      }
+      if (Object.keys(publicUpdates).length > 0) {
+        publicUpdates.updatedAt = admin.firestore.FieldValue.serverTimestamp();
+        await tx.update(db.collection("public_directory").doc(uid), publicUpdates);
+      }
+    });
+    return { granted: true };
+  } catch (err) {
+    const msg = String(err.message || err || "");
+    if (msg.includes("sudah dipakai")) {
+      return { granted: false, reason: "Username sudah dipakai oleh pengguna lain." };
+    }
+    throw err;
+  }
+});

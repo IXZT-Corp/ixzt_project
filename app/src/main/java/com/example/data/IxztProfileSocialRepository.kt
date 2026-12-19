@@ -20,6 +20,7 @@ import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
+import com.google.firebase.functions.FirebaseFunctions
 import com.google.firebase.firestore.DocumentSnapshot.ServerTimestampBehavior
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -437,56 +438,34 @@ class IxztProfileSocialRepository(
             }
             path = "usernames/$cleanNew"
 
-            db.runTransaction { tx ->
-                val newLockRef = db.collection("usernames").document(cleanNew)
-                val newLockSnap = tx.get(newLockRef)
-                val ownerUid = newLockSnap.getString("uid")
-                if (newLockSnap.exists() && ownerUid != null && ownerUid != uid) {
-                    throw IllegalStateException("Username @$cleanNew sudah dipakai oleh pengguna lain.")
-                }
-
-                if (cleanOld.isNotBlank() && cleanOld != cleanNew && cleanOld.matches(Regex("^[a-z0-9._]{3,24}$"))) {
-                    val oldLockRef = db.collection("usernames").document(cleanOld)
-                    val oldSnap = tx.get(oldLockRef)
-                    if (oldSnap.exists() && oldSnap.getString("uid") == uid) {
-                        tx.delete(oldLockRef)
-                    }
-                }
-
-                if (!newLockSnap.exists()) {
-                    tx.set(
-                        newLockRef,
-                        mapOf(
-                            "uid" to uid,
-                            "createdAt" to FieldValue.serverTimestamp()
-                        )
-                    )
-                }
-
-                val now = FieldValue.serverTimestamp()
-                val userUpdates = otherFields.toMutableMap().apply {
-                    put("username", cleanNew)
-                    put("updatedAt", now)
-                }
-                tx.update(db.collection("users").document(uid), userUpdates)
-
-                val publicKeys = setOf(
-                    "displayName", "username", "bio", "avatarEmoji",
-                    "avatarPhotoBase64", "bannerPhotoBase64", "xztId", "directChatPermission",
-                    "developerModeActive"
+            // IXZT-SEC-005: validasi dan atomic reservation di server melalui Cloud Function
+            // (tidak mengandalkan penghapusan/validasi di klien).
+            val functions = FirebaseFunctions.getInstance()
+            val callable = functions.getHttpsCallable("claimUsername")
+            val request = hashMapOf<String, Any>(
+                "newUsername" to cleanNew,
+                "previousUsername" to cleanOld,
+                "otherFields" to otherFields
+            )
+            val response = callable.call(request).await()
+            val data = response.data as? Map<*, *>
+            val granted = data?.get("granted") == true
+            if (!granted) {
+                val reason = data?.get("reason")?.toString()
+                    ?: "Username sudah dipakai oleh pengguna lain."
+                handleFirestoreError(
+                    IllegalStateException(reason),
+                    OperationType.UPDATE,
+                    path
                 )
-                val publicUpdates = userUpdates.filterKeys { it in publicKeys }.toMutableMap()
-                if (publicUpdates.isNotEmpty()) {
-                    publicUpdates["updatedAt"] = now
-                    tx.update(db.collection("public_directory").document(uid), publicUpdates)
-                }
-            }.await()
-
-            Result.success(Unit)
+                Result.failure(IllegalStateException(reason))
+            } else {
+                Result.success(Unit)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.WRITE, path)
+            handleFirestoreError(e, OperationType.UPDATE, path)
             Result.failure(e)
         }
     }
@@ -770,20 +749,11 @@ class IxztProfileSocialRepository(
             ?: return UsernameCheckResult.NetworkError("Masuk akun terlebih dahulu untuk memeriksa username.")
         return try {
             val lockSnap = db.collection("usernames").document(clean).get().await()
-            if (lockSnap.exists()) {
+            return if (lockSnap.exists()) {
                 val ownerUid = lockSnap.getString("uid")
-                return if (ownerUid == uid) UsernameCheckResult.Available else UsernameCheckResult.Taken
-            }
-            // Fallback verification against legacy directory entries without lock doc
-            val dirSnap = db.collection("public_directory")
-                .whereEqualTo("discoverable", true)
-                .whereEqualTo("username", clean)
-                .get()
-                .await()
-            if (dirSnap.documents.all { it.id == uid }) {
-                UsernameCheckResult.Available
+                if (ownerUid == uid) UsernameCheckResult.Available else UsernameCheckResult.Taken
             } else {
-                UsernameCheckResult.Taken
+                UsernameCheckResult.Available
             }
         } catch (e: CancellationException) {
             throw e
