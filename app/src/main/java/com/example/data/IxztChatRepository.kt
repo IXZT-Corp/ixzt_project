@@ -1067,4 +1067,187 @@ class IxztChatRepository(
             Result.failure(e)
         }
     }
+
+    // ========================================================================
+    // Scheduled Messages — Backend Scheduler Support (IXZT-FEAT-002)
+    // ========================================================================
+
+    /**
+     * Creates a scheduled message with an idempotency key to prevent duplicate sends.
+     * The idempotencyKey is derived from the caller and should be unique per (user, chat, text, scheduled time).
+     */
+    suspend fun createScheduledMessage(
+        userId: String,
+        chatId: String,
+        text: String,
+        scheduledForEpochMs: Long,
+        idempotencyKey: String
+    ): Result<String> {
+        val path = "users/$userId/scheduled_messages"
+        return try {
+            val uid = requireUserId()
+            require(uid == userId) { " Tidak dapat membuat pesan terjadwal untuk pengguna lain." }
+            require(text.isNotBlank()) { "Teks pesan tidak boleh kosong." }
+            require(scheduledForEpochMs > System.currentTimeMillis()) {
+                "Waktu pengiriman harus di masa depan."
+            }
+            require(idempotencyKey.isNotBlank()) { "Idempotency key wajib diisi." }
+
+            // Check for existing message with same idempotency key (prevent duplicates)
+            val existing = db.collection(path)
+                .whereEqualTo("idempotencyKey", idempotencyKey)
+                .get()
+                .await()
+            require(existing.isEmpty()) {
+                "Pesan dengan idempotency key yang sama sudah ada."
+            }
+
+            val now = System.currentTimeMillis()
+            val msgRef = db.collection(path).document()
+            val payload = mapOf(
+                "userId" to userId,
+                "chatId" to chatId,
+                "text" to text.take(4000),
+                "scheduledForEpochMs" to scheduledForEpochMs,
+                "status" to "PENDING",
+                "retryCount" to 0,
+                "maxRetries" to 3,
+                "lastError" to "",
+                "sentAt" to null,
+                "idempotencyKey" to idempotencyKey,
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            msgRef.set(payload).await()
+            Result.success(msgRef.id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Atomically transitions a scheduled message from PENDING to PROCESSING.
+     * Returns false if the message is not in PENDING state (already processed or being processed).
+     * This is the idempotency guard: only one worker can claim a message.
+     */
+    suspend fun claimScheduledMessage(userId: String, scheduledId: String): Result<Boolean> {
+        val path = "users/$userId/scheduled_messages/$scheduledId"
+        return try {
+            val uid = requireUserId()
+            require(uid == userId) { " Tidak dapat klaim pesan milik pengguna lain." }
+            db.runTransaction { tx ->
+                val snap = tx.get(db.collection(path.substring(0, path.lastIndexOf("/"))).document(scheduledId))
+                require(snap.exists) { "Pesan terjadwal tidak ditemukan." }
+                val currentStatus = snap.getString("status").orEmpty()
+                require(currentStatus == "PENDING") {
+                    "Pesan tidak dalam status PENDING (status saat ini: $currentStatus)."
+                }
+                tx.update(snap.ref, mapOf(
+                    "status" to "PROCESSING",
+                    "updatedAt" to FieldValue.serverTimestamp()
+                ))
+                true
+            }.await()
+            Result.success(true)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // If transaction fails due to precondition (not PENDING), return false not failure
+            if (e.message?.contains("not dalam status PENDING") == true ||
+                e.message?.contains("Pesan tidak dalam status PENDING") == true) {
+                Result.success(false)
+            } else {
+                handleFirestoreError(e, OperationType.UPDATE, path)
+                Result.failure(e)
+            }
+        }
+    }
+
+    /**
+     * Marks a scheduled message as SENT with the sent timestamp.
+     */
+    suspend fun markScheduledMessageSent(userId: String, scheduledId: String): Result<Unit> {
+        val path = "users/$userId/scheduled_messages/$scheduledId"
+        return try {
+            val uid = requireUserId()
+            require(uid == userId) { " Tidak dapat tandai pesan milik pengguna lain." }
+            val now = System.currentTimeMillis()
+            db.collection(path.substring(0, path.lastIndexOf("/"))).document(scheduledId).update(
+                mapOf(
+                    "status" to "SENT",
+                    "sentAt" to now,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Marks a scheduled message as FAILED with error message and incremented retry count.
+     * If retryCount < maxRetries, the message can be retried by the backend scheduler.
+     */
+    suspend fun markScheduledMessageFailed(
+        userId: String,
+        scheduledId: String,
+        errorMessage: String
+    ): Result<Boolean> {
+        val path = "users/$userId/scheduled_messages/$scheduledId"
+        return try {
+            val uid = requireUserId()
+            require(uid == userId) { " Tidak dapat tandai pesan milik pengguna lain." }
+            db.runTransaction { tx ->
+                val snap = tx.get(db.collection(path.substring(0, path.lastIndexOf("/"))).document(scheduledId))
+                require(snap.exists) { "Pesan terjadwal tidak ditemukan." }
+                val currentRetry = snap.getLong("retryCount") ?: 0L
+                val maxRetry = snap.getLong("maxRetries") ?: 3L
+                val nextRetry = currentRetry + 1
+                val canRetry = nextRetry <= maxRetry
+                tx.update(snap.ref, mapOf(
+                    "status" to if (canRetry) "PENDING" else "FAILED",
+                    "retryCount" to nextRetry,
+                    "lastError" to errorMessage.take(1000),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                ))
+                canRetry
+            }.await()
+            Result.success(true) // canRetry info is in the transaction result; caller can re-query
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Cancels a scheduled message (sets status to CANCELLED).
+     */
+    suspend fun cancelScheduledMessage(userId: String, scheduledId: String): Result<Unit> {
+        val path = "users/$userId/scheduled_messages/$scheduledId"
+        return try {
+            val uid = requireUserId()
+            require(uid == userId) { " Tidak dapat membatalkan pesan milik pengguna lain." }
+            db.collection(path.substring(0, path.lastIndexOf("/"))).document(scheduledId).update(
+                mapOf(
+                    "status" to "CANCELLED",
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
 }

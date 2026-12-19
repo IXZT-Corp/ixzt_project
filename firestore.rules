@@ -162,7 +162,12 @@ service cloud.firestore {
              data.chatId is string && data.chatId.size() >= 1 && data.chatId.size() <= 128 &&
              data.text is string && data.text.size() >= 1 && data.text.size() <= 4000 &&
              data.scheduledForEpochMs is int && data.scheduledForEpochMs > 0 &&
-             data.status in ['PENDING', 'SENT', 'CANCELLED'] &&
+             data.status in ['PENDING', 'PROCESSING', 'SENT', 'FAILED', 'CANCELLED'] &&
+             data.retryCount is int && data.retryCount >= 0 &&
+             data.maxRetries is int && data.maxRetries >= 0 &&
+             (!('lastError' in data) || (data.lastError is string && data.lastError.size() <= 1000)) &&
+             (!('sentAt' in data) || (data.sentAt is int && data.sentAt >= 0)) &&
+             (!('idempotencyKey' in data) || (data.idempotencyKey is string && data.idempotencyKey.size() >= 1 && data.idempotencyKey.size() <= 128)) &&
              data.createdAt is timestamp &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
@@ -351,7 +356,7 @@ service cloud.firestore {
                          isOwner(userId) &&
                          incoming().userId == request.auth.uid &&
                          incoming().keys().hasAll(['userId', 'chatId', 'text', 'scheduledForEpochMs', 'status', 'createdAt', 'updatedAt']) &&
-                         incoming().keys().hasOnly(['userId', 'chatId', 'text', 'scheduledForEpochMs', 'status', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'chatId', 'text', 'scheduledForEpochMs', 'status', 'retryCount', 'maxRetries', 'lastError', 'sentAt', 'idempotencyKey', 'createdAt', 'updatedAt']) &&
                          incoming().createdAt <= request.time &&
                          isValidScheduledMessage(incoming());
 
@@ -360,7 +365,7 @@ service cloud.firestore {
                          isValidScheduledMessage(incoming()) &&
                          incoming().userId == existing().userId &&
                          incoming().createdAt == existing().createdAt &&
-                         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'scheduledForEpochMs', 'text', 'updatedAt']);
+                         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'scheduledForEpochMs', 'text', 'retryCount', 'lastError', 'sentAt', 'updatedAt']);
 
         allow delete: if isValidId(userId) && isValidId(scheduledId) && isOwner(userId);
       }
