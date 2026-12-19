@@ -31,6 +31,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -78,6 +79,7 @@ fun CallsScreen(
     val strings = LocalIxztStrings.current
     var filterMissed by remember { mutableStateOf(false) }
     var showNewCallDialog by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
 
     val allCalls = (callHistoryState as? UiState.Success)?.data ?: emptyList()
     val visibleCalls = remember(allCalls, filterMissed) {
@@ -297,84 +299,145 @@ fun CallsScreen(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    if (callableRooms.isEmpty() && peers.isEmpty()) {
-                        Text("Belum ada kontak atau obrolan. Cari @username di tab Chats terlebih dahulu.", color = palette.textSecondary, fontSize = 13.sp)
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        label = { Text("Cari kontak (nama, username, nomor telepon)") },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = null
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.size(12.dp))
+
+                    val filteredQuery = searchQuery.lowercase()
+                    val filteredRooms by remember(callableRooms, searchQuery) {
+                        callableRooms.filter {
+                            it.title.lowercase().contains(filteredQuery)
+                        }
+                    }
+                    val filteredPeers by remember(peers, searchQuery) {
+                        peers.filter { peer ->
+                            peer.displayName.lowercase().contains(filteredQuery)
+                                || peer.username.lowercase().contains(filteredQuery)
+                                || peer.phoneNumber.contains(filteredQuery)
+                        }
+                    }
+
+                    if (filteredRooms.isEmpty() && filteredPeers.isEmpty()) {
+                        if (searchQuery.isNotBlank()) {
+                            Text(
+                                "Tidak ditemukan kontak yang cocok.",
+                                color = palette.textSecondary,
+                                fontSize = 13.sp
+                            )
+                        } else if (callableRooms.isEmpty() && peers.isEmpty()) {
+                            Text(
+                                "Belum ada kontak atau obrolan. Cari @username di tab Chats terlebih dahulu.",
+                                color = palette.textSecondary,
+                                fontSize = 13.sp
+                            )
+                        }
                     } else {
-                        callableRooms.take(4).forEach { room ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(palette.surface2)
-                                    .padding(10.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
-                                    Text(room.avatarEmoji.ifBlank { "💬" }, fontSize = 18.sp)
-                                    Text(room.title, color = palette.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                                }
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    if (voiceCallEnabled) {
-                                        IconButton(
-                                            onClick = {
-                                                onStartCallWithRoom(room, "VOICE")
-                                                showNewCallDialog = false
-                                            },
-                                            modifier = Modifier.minimumInteractiveComponentSize().size(40.dp).clip(CircleShape).background(palette.surface3)
-                                        ) {
-                                            Icon(Icons.Rounded.Call, contentDescription = "Voice", tint = IosEmerald, modifier = Modifier.size(16.dp))
-                                        }
+                        if (filteredRooms.isNotEmpty()) {
+                            Text(
+                                text = "Obrolan",
+                                color = palette.textSecondary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Spacer(modifier = Modifier.size(4.dp))
+                            filteredRooms.forEach { room ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(palette.surface2)
+                                        .padding(10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
+                                        Text(room.avatarEmoji.ifBlank { "💬" }, fontSize = 18.sp)
+                                        Text(room.title, color = palette.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                                     }
-                                    if (videoCallEnabled) {
-                                        IconButton(
-                                            onClick = {
-                                                onStartCallWithRoom(room, "VIDEO")
-                                                showNewCallDialog = false
-                                            },
-                                            modifier = Modifier.minimumInteractiveComponentSize().size(40.dp).clip(CircleShape).background(palette.surface3)
-                                        ) {
-                                            Icon(Icons.Rounded.Videocam, contentDescription = "Video", tint = palette.accent, modifier = Modifier.size(16.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        if (voiceCallEnabled) {
+                                            IconButton(
+                                                onClick = {
+                                                    onStartCallWithRoom(room, "VOICE")
+                                                    showNewCallDialog = false
+                                                },
+                                                modifier = Modifier.minimumInteractiveComponentSize().size(40.dp).clip(CircleShape).background(palette.surface3)
+                                            ) {
+                                                Icon(Icons.Rounded.Call, contentDescription = "Voice", tint = IosEmerald, modifier = Modifier.size(16.dp))
+                                            }
+                                        }
+                                        if (videoCallEnabled) {
+                                            IconButton(
+                                                onClick = {
+                                                    onStartCallWithRoom(room, "VIDEO")
+                                                    showNewCallDialog = false
+                                                },
+                                                modifier = Modifier.minimumInteractiveComponentSize().size(40.dp).clip(CircleShape).background(palette.surface3)
+                                            ) {
+                                                Icon(Icons.Rounded.Videocam, contentDescription = "Video", tint = palette.accent, modifier = Modifier.size(16.dp))
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
-                        peers.take(4).forEach { peer ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(palette.surface2)
-                                    .padding(10.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(peer.displayName, color = palette.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                                    Text("@${peer.username}", color = palette.accent, fontSize = 11.sp)
-                                }
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    if (voiceCallEnabled) {
-                                        IconButton(
-                                            onClick = {
-                                                onStartCallWithPeer(peer, "VOICE")
-                                                showNewCallDialog = false
-                                            },
-                                            modifier = Modifier.minimumInteractiveComponentSize().size(40.dp).clip(CircleShape).background(palette.surface3)
-                                        ) {
-                                            Icon(Icons.Rounded.Call, contentDescription = "Voice", tint = IosEmerald, modifier = Modifier.size(16.dp))
+                        if (filteredPeers.isNotEmpty()) {
+                            Text(
+                                text = "Kontak",
+                                color = palette.textSecondary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Spacer(modifier = Modifier.size(4.dp))
+                            filteredPeers.forEach { peer ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(palette.surface2)
+                                        .padding(10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(peer.displayName, color = palette.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                        Text("@${peer.username}", color = palette.accent, fontSize = 11.sp)
+                                        if (peer.phoneNumber.isNotBlank()) {
+                                            Text(peer.phoneNumber, color = palette.textSecondary, fontSize = 11.sp)
                                         }
                                     }
-                                    if (videoCallEnabled) {
-                                        IconButton(
-                                            onClick = {
-                                                onStartCallWithPeer(peer, "VIDEO")
-                                                showNewCallDialog = false
-                                            },
-                                            modifier = Modifier.minimumInteractiveComponentSize().size(40.dp).clip(CircleShape).background(palette.surface3)
-                                        ) {
-                                            Icon(Icons.Rounded.Videocam, contentDescription = "Video", tint = palette.accent, modifier = Modifier.size(16.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        if (voiceCallEnabled) {
+                                            IconButton(
+                                                onClick = {
+                                                    onStartCallWithPeer(peer, "VOICE")
+                                                    showNewCallDialog = false
+                                                },
+                                                modifier = Modifier.minimumInteractiveComponentSize().size(40.dp).clip(CircleShape).background(palette.surface3)
+                                            ) {
+                                                Icon(Icons.Rounded.Call, contentDescription = "Voice", tint = IosEmerald, modifier = Modifier.size(16.dp))
+                                            }
+                                        }
+                                        if (videoCallEnabled) {
+                                            IconButton(
+                                                onClick = {
+                                                    onStartCallWithPeer(peer, "VIDEO")
+                                                    showNewCallDialog = false
+                                                },
+                                                modifier = Modifier.minimumInteractiveComponentSize().size(40.dp).clip(CircleShape).background(palette.surface3)
+                                            ) {
+                                                Icon(Icons.Rounded.Videocam, contentDescription = "Video", tint = palette.accent, modifier = Modifier.size(16.dp))
+                                            }
                                         }
                                     }
                                 }
