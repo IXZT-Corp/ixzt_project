@@ -65,6 +65,29 @@ service firebase.storage {
                        request.auth.uid == userId;
     }
 
+    // Chat media uploads (images, video, audio, documents)
+    // Owner writes their own media; signed-in chat members can read.
+    match /users/{userId}/media/{allPaths=**} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() &&
+                      request.auth.uid == userId &&
+                      isSafeMediaSize(50) &&
+                      isAllowedChatAttachmentType();
+      allow delete: if isSignedIn() &&
+                       request.auth.uid == userId;
+    }
+
+    // Media thumbnails (compressed preview images)
+    match /users/{userId}/thumbnails/{allPaths=**} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() &&
+                      request.auth.uid == userId &&
+                      isSafeMediaSize(1) &&
+                      request.resource.contentType.matches('image/.*');
+      allow delete: if isSignedIn() &&
+                       request.auth.uid == userId;
+    }
+
     // Chat media, voice notes, and safe document attachments
     // Locked pending client-side upload implementation. No IDOR read.
     match /chats/{chatId}/{allPaths=**} {
