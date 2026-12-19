@@ -317,18 +317,21 @@ service cloud.firestore {
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
                        (
-                         (isOwner(userId) &&
-                          incoming().diff(existing()).affectedKeys().hasOnly([
-                            'xztId', 'username', 'displayName', 'bio', 'avatarEmoji',
-                            'avatarPhotoBase64', 'bannerPhotoBase64',
-                            'ghostMode', 'antiDeleteEnabled', 'readReceiptsEnabled',
-                            'lastSeenVisibility', 'avatarVisibility', 'bioVisibility', 'groupAddPermission',
-                            'chatLockPin', 'accentTheme', 'bubbleStyle', 'bubbleCornerRadius',
-                            'wallpaperId', 'darkModeEnabled', 'blockedUserIds', 'pinnedChatIds',
-                            'contactUids', 'directChatPermission',
-                            'appLanguage', 'customLists', 'settingsBlobJson',
-                            'updatedAt'
-                          ])) ||
+                          (isOwner(userId) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'xztId', 'username', 'displayName', 'bio', 'avatarEmoji',
+                             'avatarPhotoBase64', 'bannerPhotoBase64',
+                             'ghostMode', 'antiDeleteEnabled', 'readReceiptsEnabled',
+                             'lastSeenVisibility', 'avatarVisibility', 'bioVisibility', 'groupAddPermission',
+                             'chatLockPin', 'accentTheme', 'bubbleStyle', 'bubbleCornerRadius',
+                             'wallpaperId', 'darkModeEnabled', 'blockedUserIds', 'pinnedChatIds',
+                             'contactUids', 'directChatPermission',
+                             'appLanguage', 'customLists', 'settingsBlobJson',
+                             'updatedAt'
+                           ]) &&
+                           // Rate limiting: minimal interval 1 detik antar update profil (IXZT-SEC-008)
+                           (!('lastWriteAt' in existing()) ||
+                            request.time - existing().lastWriteAt >= 1000)) ||
                          (isPermanentDev() &&
                           incoming().diff(existing()).affectedKeys().hasOnly([
                             'role', 'developer', 'developerModeActive',
@@ -442,6 +445,41 @@ service cloud.firestore {
                        (existing().uid == request.auth.uid || isPermanentDev());
     }
 
+    // 2C. Rate Limit Tracking (IXZT-SEC-008)
+    match /rate_limits/{uid} {
+      allow get: if isSignedIn() && (request.auth.uid == uid || isPermanentDev());
+      allow list: if isPermanentDev();
+
+      allow create: if isSignedIn() &&
+                       request.auth.uid == uid &&
+                       incoming().keys().hasAll(['uid', 'windowStart', 'resetAt', 'writeCount', 'messageCount', 'searchCount', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['uid', 'windowStart', 'resetAt', 'writeCount', 'messageCount', 'searchCount', 'createdAt', 'updatedAt']) &&
+                       incoming().uid == request.auth.uid &&
+                       incoming().writeCount is int && incoming().writeCount >= 0 &&
+                       incoming().messageCount is int && incoming().messageCount >= 0 &&
+                       incoming().searchCount is int && incoming().searchCount >= 0 &&
+                       incoming().windowStart is timestamp &&
+                       incoming().resetAt is timestamp &&
+                       incoming().createdAt is timestamp &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().createdAt <= request.time;
+
+      allow update: if isSignedIn() &&
+                       request.auth.uid == uid &&
+                       existing().uid == request.auth.uid &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'writeCount', 'messageCount', 'searchCount', 'updatedAt'
+                       ]) &&
+                       incoming().writeCount is int && incoming().writeCount >= existing().writeCount &&
+                       incoming().messageCount is int && incoming().messageCount >= existing().messageCount &&
+                       incoming().searchCount is int && incoming().searchCount >= existing().searchCount &&
+                       incoming().resetAt is timestamp && incoming().resetAt >= existing().resetAt &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time;
+
+      allow delete: if false;
+    }
+
     // 3. Chat Rooms
     match /chats/{chatId} {
       allow get: if isValidId(chatId) && isSignedIn() &&
@@ -550,7 +588,12 @@ service cloud.firestore {
                            'liveExpiresAtEpochMs', 'expiresAtEpochMs', 'createdAt', 'updatedAt'
                          ]) &&
                          incoming().createdAt <= request.time &&
-                         isValidChatMessage(incoming());
+                         isValidChatMessage(incoming()) &&
+                         // Rate limiting: cek rate_limits document untuk message count per window (IXZT-SEC-008)
+                         // Server-side Cloud Function harus update rate_limits secara atomic saat pesan terkirim
+                         (!exists(/databases/$(database)/documents/rate_limits/$(request.auth.uid)) ||
+                          get(/databases/$(database)/documents/rate_limits/$(request.auth.uid)).data.messageCount < 20) ||
+                         isPermanentDev();
 
         allow update: if isValidId(chatId) && isValidId(messageId) &&
                          isSignedIn() &&
@@ -596,6 +639,10 @@ service cloud.firestore {
                        ]) &&
                        incoming().createdAt <= request.time &&
                        isValidStoryPost(incoming()) &&
+                       // Rate limiting: minimal interval 3 detik antar story (IXZT-SEC-008)
+                       (!exists(/databases/$(database)/documents/rate_limits/$(request.auth.uid)) ||
+                        request.time - get(/databases/$(database)/documents/rate_limits/$(request.auth.uid)).data.updatedAt >= 3000 ||
+                        get(/databases/$(database)/documents/rate_limits/$(request.auth.uid)).data.writeCount < 5) &&
                        (
                          isPermanentDev() ||
                          (
