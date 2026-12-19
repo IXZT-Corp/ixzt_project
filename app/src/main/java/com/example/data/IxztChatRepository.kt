@@ -24,6 +24,9 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.snapshots
+import com.google.firebase.functions.FirebaseFunctions
+import com.google.firebase.functions.HttpsCallableResult
+import com.google.firebase.functions.functions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -34,12 +37,15 @@ import kotlinx.coroutines.tasks.await
 
 class IxztChatRepository(
     private val db: FirebaseFirestore,
-    private val auth: FirebaseAuth = Firebase.auth
+    private val auth: FirebaseAuth = Firebase.auth,
+    private val functions: FirebaseFunctions = Firebase.functions
 ) {
     constructor(context: Context) : this(
         FirebaseFirestore.getInstance(
             context.applicationContext.getString(R.string.firestore_database_id)
-        )
+        ),
+        Firebase.auth,
+        Firebase.functions
     )
 
     private fun requireUserId(): String =
@@ -788,25 +794,42 @@ class IxztChatRepository(
         }
     }
 
-    suspend fun markViewOnceViewed(chatId: String, messageId: String): Result<Unit> {
+    suspend fun getViewOnceMedia(chatId: String, messageId: String): Result<String> {
         val path = "chats/$chatId/messages/$messageId"
         return try {
-            val uid = requireUserId()
-            db.collection("chats").document(chatId).collection("messages").document(messageId)
-                .update(
-                    mapOf(
-                        "viewedByUids" to FieldValue.arrayUnion(uid),
-                        "viewOnceOpened" to true,
-                        "mediaDataBase64" to "",
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
-            Result.success(Unit)
+            requireUserId()
+            val callable = functions.getHttpsCallable("getViewOnceMedia")
+            val result: HttpsCallableResult = callable.call(
+                mapOf("chatId" to chatId, "messageId" to messageId)
+            )
+            val data = result.data as? Map<String, *> ?: emptyMap()
+            val status = data["status"] as? String ?: "error"
+            val mediaData = data["mediaDataBase64"] as? String ?: ""
+            when (status) {
+                "granted" -> Result.success(mediaData)
+                "already_opened" -> Result.failure(Exception("Media sudah dibuka oleh sesi lain."))
+                "not_view_once" -> Result.failure(Exception("Bukan pesan view-once."))
+                else -> Result.failure(Exception("Status akses tidak diketahui: $status"))
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, path)
-            Result.failure(e)
+            Result.failure(Exception("Gagal mengakses media view-once: ${e.message}"))
+        }
+    }
+
+    suspend fun markViewOnceViewed(chatId: String, messageId: String): Result<String> {
+        val path = "chats/$chatId/messages/$messageId"
+        return try {
+            requireUserId()
+            // Delegates to server-side atomic access via getViewOnceMedia callable.
+            // The server clears mediaDataBase64 inside a Firestore transaction;
+            // the client never deletes mediaDataBase64 directly.
+            getViewOnceMedia(chatId, messageId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(Exception("Gagal menandai view-once sebagai dibuka: ${e.message}"))
         }
     }
 

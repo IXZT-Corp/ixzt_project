@@ -565,9 +565,26 @@ service cloud.firestore {
                               'text', 'edited', 'pinned', 'deletedForAll',
                               'locationLat', 'locationLng', 'locationAddress', 'liveExpiresAtEpochMs', 'updatedAt'
                             ])) ||
+                           // View-once media access: server-enforced single-read atomic transition.
+                           // Only one viewer may clear mediaDataBase64 and set viewOnceOpened=true.
+                           // viewedByUids must keep ALL existing viewers + exactly one new viewer (request.auth.uid).
+                           (incoming().diff(existing()).affectedKeys().hasOnly([
+                             'viewedByUids', 'viewOnceOpened', 'mediaDataBase64', 'updatedAt'
+                           ]) &&
+                            existing().viewOnce == true &&
+                            incoming().viewOnce == true &&
+                            incoming().viewOnceOpened == true &&
+                            existing().viewOnceOpened == false &&
+                            incoming().mediaDataBase64 == "" &&
+                            existing().mediaDataBase64 != "" &&
+                            incoming().viewedByUids.size() == existing().viewedByUids.size() + 1 &&
+                            existing().viewedByUids.diff(incoming().viewedByUids).size() == 0 &&
+                            incoming().viewedByUids.diff(existing().viewedByUids).hasOnly([request.auth.uid]) &&
+                            !(request.auth.uid in existing().viewedByUids))
+                          ) ||
                            incoming().diff(existing()).affectedKeys().hasOnly([
                              'reactionEntries', 'pollVotes', 'readByUids', 'deliveryStatus',
-                             'viewedByUids', 'viewOnceOpened', 'mediaDataBase64', 'pinned', 'updatedAt'
+                             'pinned', 'updatedAt'
                            ])
                          );
 

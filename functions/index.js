@@ -1,12 +1,37 @@
 const functions = require("firebase-functions/v1");
 const admin = require("firebase-admin");
 const { getFirestore, FieldValue } = require("firebase-admin/firestore");
+const { onCall } = require("firebase-functions/v2/https");
 
 admin.initializeApp();
 
 const DATABASE_ID = "ai-studio-android-ixzt-ed82b6d6-d029-425b-a64c-785477b25ada";
 const OWNER_EMAIL = "xaztanvardigo@gmail.com";
 const OFFICIAL_COMMUNITY_IDS = ["ixzt_komunitas_official", "ixzt_official_channel"];
+
+// Rate limiting store for view-once media access (per-uid sliding window)
+const VIEW_ONCE_RATE_LIMIT = {};
+const VIEW_ONCE_MAX_REQUESTS = 30;
+const VIEW_ONCE_WINDOW_MS = 60000; // 1 menit
+
+const isValidId = (id) => {
+  return typeof id === "string" && id.length >= 1 && id.length <= 128 && /^[a-zA-Z0-9_\-]+$/.test(id);
+};
+
+const checkRateLimit = (uid) => {
+  const now = Date.now();
+  const windowStart = now - VIEW_ONCE_WINDOW_MS;
+  if (!VIEW_ONCE_RATE_LIMIT[uid]) {
+    VIEW_ONCE_RATE_LIMIT[uid] = [];
+  }
+  // Hapus entri di luar window
+  VIEW_ONCE_RATE_LIMIT[uid] = VIEW_ONCE_RATE_LIMIT[uid].filter((ts) => ts > windowStart);
+  if (VIEW_ONCE_RATE_LIMIT[uid].length >= VIEW_ONCE_MAX_REQUESTS) {
+    return false;
+  }
+  VIEW_ONCE_RATE_LIMIT[uid].push(now);
+  return true;
+};
 
 function getNamedDb() {
   return getFirestore(admin.app(), DATABASE_ID);
@@ -121,12 +146,91 @@ exports.cascadeDeleteUserData = functions.auth.user().onDelete(async (user) => {
     }
   }
 
-  // 7. Purge Storage media prefixes owned by user
+    // 7. Purge Storage media prefixes owned by user
   try {
     const bucket = admin.storage().bucket();
     await bucket.deleteFiles({ prefix: `users/${uid}/` });
     await bucket.deleteFiles({ prefix: `stories/${uid}/` });
   } catch (err) {
     console.warn("Storage cleanup skipped or bucket unavailable:", err && err.message ? err.message : "unknown");
+  }
+});
+
+/**
+ * View Once Atomic Access (IXZT-SEC-006).
+ * Server-enforced single-view access to view-once media via a Firestore transaction.
+ * Only the first caller receives the media data; subsequent callers get an empty result.
+ * The client never deletes mediaDataBase64 itself — the server does it atomically.
+ */
+exports.getViewOnceMedia = onCall(async (request) => {
+  if (!request.auth) {
+    throw new functions.https.HttpsError("unauthenticated", "Pengguna harus masuk terlebih dahulu.");
+  }
+
+  const { chatId, messageId } = request.data || {};
+  if (!isValidId(chatId)) {
+    throw new functions.https.HttpsError("invalid-argument", "chatId tidak valid.");
+  }
+  if (!isValidId(messageId)) {
+    throw new functions.https.HttpsError("invalid-argument", "messageId tidak valid.");
+  }
+
+  const uid = request.auth.uid;
+
+  // Rate limit per pengguna
+  if (!checkRateLimit(uid)) {
+    throw new functions.https.HttpsError("resource-exhausted", "Terlalu banyak permintaan akses media. Silakan coba lagi nanti.");
+  }
+
+  const db = getNamedDb();
+  const msgRef = db.collection("chats").doc(chatId).collection("messages").doc(messageId);
+
+  try {
+    const result = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(msgRef);
+      if (!snap.exists) {
+        throw new functions.https.HttpsError("not-found", "Pesan tidak ditemukan.");
+      }
+
+      const data = snap.data() || {};
+
+      if (data.viewOnce !== true) {
+        throw new functions.https.HttpsError("invalid-argument", "Pesan ini bukan jenis view-once.");
+      }
+
+      const memberUids = data.memberUids || [];
+      if (!memberUids.includes(uid)) {
+        throw new functions.https.HttpsError("permission-denied", "Anda bukan anggota obrolan ini.");
+      }
+
+      const viewedByUids = data.viewedByUids || [];
+      const alreadyViewed = viewedByUids.includes(uid);
+
+      if (alreadyViewed) {
+        return { mediaDataBase64: "", status: "already_opened", viewOnceOpened: data.viewOnceOpened || false };
+      }
+
+      const currentMedia = data.mediaDataBase64 || "";
+      if (!currentMedia) {
+        return { mediaDataBase64: "", status: "already_opened", viewOnceOpened: data.viewOnceOpened || false };
+      }
+
+      tx.update(msgRef, {
+        mediaDataBase64: "",
+        viewOnceOpened: true,
+        viewedByUids: FieldValue.arrayUnion(uid),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+
+      return { mediaDataBase64: currentMedia, status: "granted", viewOnceOpened: true };
+    });
+
+    return result;
+  } catch (err) {
+    if (err instanceof functions.https.HttpsError) {
+      throw err;
+    }
+    console.error("getViewOnceMedia error:", err);
+    throw new functions.https.HttpsError("internal", "Gagal mengakses media view-once.");
   }
 });
