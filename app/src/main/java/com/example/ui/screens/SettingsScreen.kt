@@ -107,6 +107,7 @@ import com.example.ui.screens.settings.DeveloperStudioScreen
 import com.example.ui.screens.settings.IosGroupedSection
 import com.example.ui.screens.settings.IosHairlineDivider
 import com.example.ui.screens.settings.IosNavRow
+import com.example.ui.screens.QRScannerScreen
 import com.example.ui.screens.settings.LanguageListsSettingsScreen
 import com.example.ui.screens.settings.NotificationsSettingsScreen
 import com.example.ui.screens.settings.PrivacySettingsScreen
@@ -187,6 +188,7 @@ fun SettingsScreen(
     var activeCategory by remember { mutableStateOf<SettingsCategory?>(null) }
     var openProfileEditorDirectly by remember { mutableStateOf(false) }
     var showQrModal by remember { mutableStateOf(false) }
+    var showQrScanner by remember { mutableStateOf(false) }
     var showAccountSwitcher by remember { mutableStateOf(false) }
     var showFeedbackDialog by remember { mutableStateOf(false) }
     var showSettingsSearch by remember { mutableStateOf(false) }
@@ -521,7 +523,21 @@ fun SettingsScreen(
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Rounded.QrCode2,
-                                                contentDescription = "QR Code",
+                                                contentDescription = "Lihat QR Code Profil",
+                                                tint = palette.textSecondary,
+                                                modifier = Modifier.size(21.dp)
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { showQrScanner = true },
+                                            modifier = Modifier
+                                                .testTag("settings_qr_scan_button")
+                                                .minimumInteractiveComponentSize()
+                                                .size(38.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Scan,
+                                                contentDescription = "Pindai QR Code",
                                                 tint = palette.textSecondary,
                                                 modifier = Modifier.size(21.dp)
                                             )
@@ -776,6 +792,15 @@ fun SettingsScreen(
             confirmButton = {
                 TextButton(onClick = { showQrModal = false }) { Text("Tutup", color = palette.accent) }
             }
+        )
+    }
+
+    if (showQrScanner) {
+        QRScannerScreen(
+            onProfileScanned = { username ->
+                showQrScanner = false
+            },
+            onDismiss = { showQrScanner = false }
         )
     }
 
