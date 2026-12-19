@@ -275,6 +275,11 @@ data class ScheduledMessage(
     val text: String = "",
     val scheduledForEpochMs: Long = 0L,
     val status: String = "PENDING",
+    val retryCount: Int = 0,
+    val maxRetries: Int = 3,
+    val lastError: String? = null,
+    val sentAt: Long? = null,
+    val idempotencyKey: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
