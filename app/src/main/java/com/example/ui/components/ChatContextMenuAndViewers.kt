@@ -297,13 +297,20 @@ private fun ContextActionItem(
 @Composable
 fun ViewOnceAndMediaDialog(
     message: ChatMessage?,
+    mediaDataBase64Override: String? = null,
     onViewingViewOnceChange: (Boolean) -> Unit = {},
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    onMediaConsumed: () -> Unit = {}
 ) {
     val msg = message ?: return
-    val bmp = rememberCachedBase64Bitmap(msg.mediaDataBase64)
+    val effectiveMedia = mediaDataBase64Override ?: msg.mediaDataBase64
+    val bmp = rememberCachedBase64Bitmap(effectiveMedia)
+    val handleClose = {
+        onClose()
+        onMediaConsumed()
+    }
     Dialog(
-        onDismissRequest = onClose,
+        onDismissRequest = handleClose,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         SecureSurfaceEffect(enabled = msg.viewOnce, onSensitiveSurfaceChange = onViewingViewOnceChange)
@@ -359,7 +366,7 @@ fun ViewOnceAndMediaDialog(
                 }
 
                 IconButton(
-                    onClick = onClose,
+                    onClick = handleClose,
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .size(48.dp)

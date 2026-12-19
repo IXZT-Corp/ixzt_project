@@ -755,8 +755,9 @@ private fun IxztMainShell(
                                         onStartCallWithPeer = { peer, type -> callVm.startCallWithPeer(peer, type) }
                                     )
                                     IxztTab.UPDATES -> UpdatesScreen(
-                                        currentUserId = currentUserId,
-                                        userPrivate = userPrivate,
+                                    currentUserId = currentUserId,
+                                    viewModel = chatRoomVm,
+                                    userPrivate = userPrivate,
                                         storiesState = storiesState,
                                         chatsState = chatsState,
                                         publicChannelsState = publicChannelsState,

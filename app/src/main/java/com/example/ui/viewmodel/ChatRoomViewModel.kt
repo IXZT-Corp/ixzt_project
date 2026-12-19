@@ -105,6 +105,9 @@ class ChatRoomViewModel(
     private val _activeLiveLocationMessageId = MutableStateFlow<String?>(null)
     val activeLiveLocationMessageId: StateFlow<String?> = _activeLiveLocationMessageId.asStateFlow()
 
+    private val _viewOnceMediaData = MutableStateFlow<Map<String, String>>(emptyMap())
+    val viewOnceMediaData: StateFlow<Map<String, String>> = _viewOnceMediaData.asStateFlow()
+
     private var vnRecorder: VoiceNoteRecorder? = null
     private var vnPlayer: VoiceNotePlayer? = null
     private var recordingTickerJob: Job? = null
@@ -813,7 +816,22 @@ class ChatRoomViewModel(
     }
 
     fun markViewOnceOpened(chatId: String, messageId: String) {
-        viewModelScope.launch { chatRepo.markViewOnceViewed(chatId, messageId) }
+        viewModelScope.launch {
+            chatRepo.getViewOnceMedia(chatId, messageId)
+                .onSuccess { mediaData ->
+                    _viewOnceMediaData.value = _viewOnceMediaData.value + (messageId to mediaData)
+                }
+                .onFailure { e ->
+                    coordinator.showToast(e.message ?: "Gagal membuka media sekali lihat.")
+                }
+        }
+    }
+
+    fun consumeViewOnceMedia(messageId: String): String? {
+        return _viewOnceMediaData.value[messageId]?.let { mediaData ->
+            _viewOnceMediaData.value = _viewOnceMediaData.value - messageId
+            mediaData
+        }
     }
 
     fun translateMessageWithAi(msg: ChatMessage) {

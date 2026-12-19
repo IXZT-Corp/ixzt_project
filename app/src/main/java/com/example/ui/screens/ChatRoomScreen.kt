@@ -66,6 +66,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -123,6 +124,7 @@ import com.example.ui.theme.IosCyan
 import com.example.ui.theme.IosEmerald
 import com.example.ui.theme.IosVioletNeon
 import com.example.ui.theme.LocalIxztPalette
+import com.example.ui.viewmodel.ChatRoomViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -132,6 +134,7 @@ fun ChatRoomScreen(
     allChats: List<ChatRoom>,
     directory: List<PublicProfile>,
     currentUserId: String,
+    viewModel: ChatRoomViewModel,
     userPrivate: UserPrivate?,
     appConfig: AppConfig = AppConfig(),
     isPermanentDeveloper: Boolean = false,
@@ -203,6 +206,8 @@ fun ChatRoomScreen(
     var contextTarget by remember { mutableStateOf<ChatMessage?>(null) }
     var previewMediaTarget by remember { mutableStateOf<ChatMessage?>(null) }
     var forwardTarget by remember { mutableStateOf<ChatMessage?>(null) }
+
+    val viewOnceMediaData by viewModel.viewOnceMediaData.collectAsState()
 
     var showWatchParty by remember(chat.id) { mutableStateOf(false) }
     var showMiniGames by remember(chat.id) { mutableStateOf(false) }
@@ -751,11 +756,18 @@ fun ChatRoomScreen(
         )
     }
 
+previewMediaTarget?.let { target ->
+    val mediaData = viewOnceMediaData[target.id]
     ViewOnceAndMediaDialog(
-        message = previewMediaTarget,
+        message = target,
+        mediaDataBase64Override = mediaData,
         onViewingViewOnceChange = onViewingViewOnceChange,
-        onClose = { previewMediaTarget = null }
+        onClose = {
+            previewMediaTarget = null
+            viewModel.consumeViewOnceMedia(target.id)
+        }
     )
+}
 
     if (showTimerDialog) {
         AlertDialog(
