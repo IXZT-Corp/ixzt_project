@@ -942,6 +942,8 @@ class IxztChatRepository(
             }
             publicChannel?.let { map["publicChannel"] = it }
             if (verified != null || verifiedBadgeType != null) {
+                val isDev = auth.currentUser?.email?.let { IxztOwnerPrivilege.isOwnerEmail(it) } == true
+                require(isDev) { "Hanya Permanent Developer yang dapat mengubah verified / badgeType obrolan." }
                 val resolvedVerified = verified ?: (verifiedBadgeType != VerifiedBadgeType.NONE)
                 val resolvedBadge = when {
                     !resolvedVerified -> VerifiedBadgeType.NONE
@@ -969,15 +971,31 @@ class IxztChatRepository(
     ): Result<Unit> {
         val path = "chats/$chatId"
         return try {
-            requireUserId()
-            val nextAdmins = (existingAdmins + newOwnerUid).distinct().take(50)
-            db.collection("chats").document(chatId).update(
-                mapOf(
+            val uid = requireUserId()
+            require(newOwnerUid.isNotBlank()) { "UID owner baru tidak boleh kosong." }
+            require(newOwnerUid != uid) { "Tidak dapat mentransfer kepemilikan ke diri sendiri." }
+            val chatRef = db.collection("chats").document(chatId)
+            db.runTransaction { tx ->
+                val snap = tx.get(chatRef)
+                require(snap.exists) { "Chat tidak ditemukan." }
+                val memberUids = (snap.get("memberUids") as? List<*>)?.filterIsInstance<String>().orEmpty()
+                val adminUids = (snap.get("adminUids") as? List<*>)?.filterIsInstance<String>().orEmpty()
+                require(uid == snap.getString("ownerId").orEmpty()) {
+                    "Hanya pemilik chat yang dapat mentransfer kepemilikan."
+                }
+                require(newOwnerUid in memberUids) {
+                    "Owner baru harus sudah menjadi anggota chat."
+                }
+                require(newOwnerUid in adminUids) {
+                    "Owner baru harus sudah menjadi admin chat."
+                }
+                val nextAdmins = (adminUids + newOwnerUid).distinct().take(50)
+                tx.update(chatRef, mapOf(
                     "ownerId" to newOwnerUid,
                     "adminUids" to nextAdmins,
                     "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
+                ))
+            }.await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -990,8 +1008,20 @@ class IxztChatRepository(
     suspend fun deleteChannel(chatId: String): Result<Unit> {
         val path = "chats/$chatId"
         return try {
-            requireUserId()
-            db.collection("chats").document(chatId).delete().await()
+            val uid = requireUserId()
+            val chatRef = db.collection("chats").document(chatId)
+            val snap = chatRef.get().await()
+            require(snap.exists) { "Chat tidak ditemukan." }
+            require(snap.getString("ownerId").orEmpty() == uid) {
+                "Hanya pemilik chat yang dapat menghapus channel."
+            }
+            db.runTransaction { tx ->
+                val current = tx.get(chatRef)
+                require(current.getString("ownerId").orEmpty() == uid) {
+                    "Hanya pemilik chat yang dapat menghapus channel."
+                }
+                tx.delete(chatRef)
+            }.await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

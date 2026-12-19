@@ -36,8 +36,8 @@ service firebase.storage {
       allow read, write: if false;
     }
 
-    // User profile avatars, banners, and personal exports
-    match /users/{userId}/{allPaths=**} {
+    // User profile avatars & banners (readable by signed-in users, write owner-only)
+    match /users/{userId}/avatars/{allPaths=**} {
       allow read: if isSignedIn();
       allow write: if isSignedIn() &&
                       (request.auth.uid == userId || isPermanentDev()) &&
@@ -47,24 +47,34 @@ service firebase.storage {
                        (request.auth.uid == userId || isPermanentDev());
     }
 
-    // Chat media, voice notes, and safe document attachments
-    match /chats/{chatId}/{allPaths=**} {
-      allow read: if isSignedIn();
-      allow write: if isSignedIn() &&
-                      isSafeMediaSize(25) &&
-                      isAllowedChatAttachmentType();
-      allow delete: if isSignedIn() && isPermanentDev();
-    }
-
-    // 24-hour iOS 17 Stories media
-    match /stories/{userId}/{allPaths=**} {
+    match /users/{userId}/banners/{allPaths=**} {
       allow read: if isSignedIn();
       allow write: if isSignedIn() &&
                       (request.auth.uid == userId || isPermanentDev()) &&
-                      isSafeMediaSize(25) &&
+                      isSafeMediaSize(15) &&
                       isAllowedUserMediaType();
       allow delete: if isSignedIn() &&
                        (request.auth.uid == userId || isPermanentDev());
+    }
+
+    // User personal exports (owner-only, no public read)
+    match /users/{userId}/exports/{allPaths=**} {
+      allow read, write: if isSignedIn() &&
+                          request.auth.uid == userId;
+      allow delete: if isSignedIn() &&
+                       request.auth.uid == userId;
+    }
+
+    // Chat media, voice notes, and safe document attachments
+    // Locked pending client-side upload implementation. No IDOR read.
+    match /chats/{chatId}/{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    // 24-hour iOS 17 Stories media
+    // Locked pending client-side upload implementation. No public read.
+    match /stories/{userId}/{allPaths=**} {
+      allow read, write: if false;
     }
   }
 }

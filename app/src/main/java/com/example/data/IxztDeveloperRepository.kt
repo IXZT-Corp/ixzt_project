@@ -291,26 +291,27 @@ class IxztDeveloperRepository(
     suspend fun massVerifyUsers(targetUids: List<String>, badgeType: VerifiedBadgeType): Result<Unit> {
         return try {
             requireOwner()
-            val resolved = if (badgeType == VerifiedBadgeType.NONE) VerifiedBadgeType.BLUE else badgeType
+            val resolvedType = badgeType.name
+            val isVerified = badgeType != VerifiedBadgeType.NONE
             targetUids.distinct().forEach { targetUid ->
                 runCatching {
                     db.collection("users").document(targetUid).update(
                         mapOf(
-                            "verified" to true,
-                            "verifiedBadgeType" to resolved.name,
+                            "verified" to isVerified,
+                            "verifiedBadgeType" to resolvedType,
                             "updatedAt" to FieldValue.serverTimestamp()
                         )
                     ).await()
                     db.collection("public_directory").document(targetUid).update(
                         mapOf(
-                            "verified" to true,
-                            "verifiedBadgeType" to resolved.name,
+                            "verified" to isVerified,
+                            "verifiedBadgeType" to resolvedType,
                             "updatedAt" to FieldValue.serverTimestamp()
                         )
                     ).await()
                 }
             }
-            writeAuditLog("MASS_VERIFY_USERS", "batch", "Verified ${targetUids.size} users (${resolved.name})")
+            writeAuditLog("MASS_VERIFY_USERS", "batch", "Verified ${targetUids.size} users (${resolvedType})")
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -573,20 +574,15 @@ class IxztDeveloperRepository(
         val path = "users/$targetUid"
         return try {
             requireOwner()
-            val badgeUpdate = if (granted) VerifiedBadgeType.GOLD.name else VerifiedBadgeType.NONE.name
             db.collection("users").document(targetUid).update(
                 mapOf(
                     "vipGranted" to granted,
-                    "verified" to granted,
-                    "verifiedBadgeType" to badgeUpdate,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
             db.collection("public_directory").document(targetUid).update(
                 mapOf(
                     "vipGranted" to granted,
-                    "verified" to granted,
-                    "verifiedBadgeType" to badgeUpdate,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()

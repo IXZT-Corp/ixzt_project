@@ -937,7 +937,18 @@ class ChatRoomViewModel(
     }
 
     fun transferChannelOwnership(chat: ChatRoom, newOwnerUid: String) {
-        if (chat.ownerId != currentUserId || newOwnerUid == currentUserId) return
+        if (chat.ownerId != currentUserId) {
+            coordinator.showError("Hanya pemilik channel yang dapat mentransfer kepemilikan.")
+            return
+        }
+        if (newOwnerUid == currentUserId) {
+            coordinator.showError("Tidak dapat mentransfer kepemilikan ke diri sendiri.")
+            return
+        }
+        if (newOwnerUid.isBlank()) {
+            coordinator.showError("UID owner baru tidak boleh kosong.")
+            return
+        }
         viewModelScope.launch {
             chatRepo.transferChannelOwnership(chat.id, newOwnerUid, chat.adminUids)
                 .onSuccess { coordinator.showToast("Kepemilikan channel berhasil dipindahkan") }

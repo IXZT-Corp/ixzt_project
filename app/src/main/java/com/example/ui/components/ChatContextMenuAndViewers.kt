@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -99,6 +100,8 @@ import com.example.ui.theme.IosCrimson
 import com.example.ui.theme.IosEmerald
 import com.example.ui.theme.LocalIxztPalette
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.rememberCoroutineScope
 
 @Composable
 fun MessageContextMenuOverlay(
@@ -576,14 +579,20 @@ fun ChatLockPinDialog(
 ) {
     val context = LocalContext.current
     val palette = LocalIxztPalette.current
-    val hasConfigured = remember(uid, forceSetupMode) {
-        !forceSetupMode && SecureStorage.hasPinConfigured(context, uid)
-    }
+    val coroutineScope = rememberCoroutineScope()
+    var hasConfigured by remember(uid, forceSetupMode) { mutableStateOf(!forceSetupMode) }
     val isSetupMode = !hasConfigured
     val canUseBiometrics = remember(context) { BiometricHelper.canAuthenticateWithBiometrics(context) }
 
+    LaunchedEffect(uid, forceSetupMode) {
+        if (!forceSetupMode) {
+            hasConfigured = SecureStorage.hasPinConfigured(context, uid)
+        }
+    }
+
     var entered by remember(uid, isSetupMode) { mutableStateOf("") }
     var errorMsg by remember(uid, isSetupMode) { mutableStateOf<String?>(null) }
+    var isProcessing by remember { mutableStateOf(false) }
 
     Dialog(onDismissRequest = onDismiss) {
         SecureSurfaceEffect(enabled = true, onSensitiveSurfaceChange = onSensitiveSurfaceChange)
@@ -609,8 +618,8 @@ fun ChatLockPinDialog(
                 modifier = Modifier.semantics { heading() }
             )
             Text(
-                text = when {
-                    isSetupMode -> "PIN disimpan terenkripsi (SHA-256 + Salt) di perangkat"
+                    text = when {
+                    isSetupMode -> "PIN disimpan terenkripsi (PBKDF2) di perangkat"
                     canUseBiometrics -> "Masukkan PIN 4 digit atau verifikasi Biometrik"
                     else -> "Masukkan PIN 4 digit Anda untuk membuka akses"
                 },
@@ -677,19 +686,39 @@ fun ChatLockPinDialog(
                                                 entered += k
                                                 if (entered.length == 4) {
                                                     if (isSetupMode) {
-                                                        if (SecureStorage.savePin(context, uid, entered)) {
-                                                            onPinConfigured()
-                                                            onSuccess()
-                                                        } else {
-                                                            errorMsg = "Gagal menyimpan PIN terenkripsi"
-                                                            entered = ""
+                                                        if (!isProcessing) {
+                                                            isProcessing = true
+                                                            coroutineScope.launch {
+                                                                try {
+                                                                    val ok = SecureStorage.savePin(context, uid, entered)
+                                                                    if (ok) {
+                                                                        onPinConfigured()
+                                                                        onSuccess()
+                                                                    } else {
+                                                                        errorMsg = "Gagal menyimpan PIN terenkripsi"
+                                                                        entered = ""
+                                                                    }
+                                                                } finally {
+                                                                    isProcessing = false
+                                                                }
+                                                            }
                                                         }
                                                     } else {
-                                                        if (SecureStorage.verifyPin(context, uid, entered)) {
-                                                            onSuccess()
-                                                        } else {
-                                                            errorMsg = "PIN salah, coba lagi"
-                                                            entered = ""
+                                                        if (!isProcessing) {
+                                                            isProcessing = true
+                                                            coroutineScope.launch {
+                                                                try {
+                                                                    val ok = SecureStorage.verifyPin(context, uid, entered)
+                                                                    if (ok) {
+                                                                        onSuccess()
+                                                                    } else {
+                                                                        errorMsg = "PIN salah, coba lagi"
+                                                                        entered = ""
+                                                                    }
+                                                                } finally {
+                                                                    isProcessing = false
+                                                                }
+                                                            }
                                                         }
                                                     }
                                                 }

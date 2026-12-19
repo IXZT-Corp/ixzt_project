@@ -265,7 +265,7 @@ fun PrivacySettingsScreen(
                         icon = Icons.Rounded.Lock,
                         iconBg = IosVioletNeon,
                         title = "Chat Lock PIN (Folder Tersembunyi)",
-                        trailingValue = if (hasPinConfigured) "Terenkripsi (SHA-256)" else "Belum Diatur",
+                        trailingValue = if (hasPinConfigured) "Terenkripsi (PBKDF2)" else "Belum Diatur",
                         onClick = { showPinDialog = true }
                     )
                     IosHairlineDivider()
