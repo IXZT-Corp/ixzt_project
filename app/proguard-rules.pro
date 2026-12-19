@@ -7,6 +7,12 @@
 
 # Preserve Google Play Services, Credential Manager & Biometric callbacks
 -keep class com.google.firebase.** { *; }
+-keep class com.google.firebase.messaging.FirebaseMessagingService { *; }
+-keep class com.google.firebase.messaging.FirebaseMessaging { *; }
+-keep class com.example.core.IxztFirebaseMessagingService { *; }
+-keep class com.example.core.IxztFcmTokenManager { *; }
+-keepclassmembers class com.example.core.IxztFirebaseMessagingService { *; }
+-keepclassmembers class com.example.core.IxztFcmTokenManager { *; }
 -keep class androidx.biometric.** { *; }
 -keep class androidx.credentials.** { *; }
 -keep class com.google.android.libraries.identity.googleid.** { *; }
