@@ -19,6 +19,7 @@ import com.google.firebase.Firebase
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
+import com.google.firebase.functions.FirebaseFunctions
 import com.google.firebase.firestore.DocumentSnapshot.ServerTimestampBehavior
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -792,16 +793,29 @@ class IxztChatRepository(
         val path = "chats/$chatId/messages/$messageId"
         return try {
             val uid = requireUserId()
-            db.collection("chats").document(chatId).collection("messages").document(messageId)
-                .update(
-                    mapOf(
-                        "viewedByUids" to FieldValue.arrayUnion(uid),
-                        "viewOnceOpened" to true,
-                        "mediaDataBase64" to "",
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
-            Result.success(Unit)
+            // IXZT-SEC-006: gunakan Cloud Function yang memvalidasi akses
+            // di server dan menghapus mediaDataBase64 secara atomic.
+            val functions = FirebaseFunctions.getInstance()
+            val callable = functions.getHttpsCallable("grantViewOnceAccess")
+            val request = hashMapOf<String, Any>(
+                "chatId" to chatId,
+                "messageId" to messageId
+            )
+            val response = callable.call(request).await()
+            val data = response.data as? Map<*, *>
+            val granted = data?.get("granted") == true
+            if (!granted) {
+                val reason = data?.get("reason")?.toString()
+                    ?: "Akses view-once sudah ditolak oleh server."
+                handleFirestoreError(
+                    IllegalStateException(reason),
+                    OperationType.UPDATE,
+                    path
+                )
+                Result.failure(IllegalStateException(reason))
+            } else {
+                Result.success(Unit)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

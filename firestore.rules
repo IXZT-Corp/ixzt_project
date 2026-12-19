@@ -567,7 +567,7 @@ service cloud.firestore {
                             ])) ||
                            incoming().diff(existing()).affectedKeys().hasOnly([
                              'reactionEntries', 'pollVotes', 'readByUids', 'deliveryStatus',
-                             'viewedByUids', 'viewOnceOpened', 'mediaDataBase64', 'pinned', 'updatedAt'
+                             'pinned', 'updatedAt'
                            ])
                          );
 

@@ -135,3 +135,69 @@ exports.cascadeDeleteUserData = functions.auth.user().onDelete(async (user) => {
     console.warn("Storage cleanup skipped or bucket unavailable:", err && err.message ? err.message : "unknown");
   }
 });
+
+// ---------------------------------------------------------------------------
+// IXZT-SEC-006: View Once Atomic Access
+//
+// Callable function yang dipanggil Android saat user membuka pesan view-once.
+// Menggunakan Firestore transaction untuk menjamin atomicitas:
+//   - Hanya pesan dengan viewOnce == true yang layak
+//   - Hanya ketika viewOnceOpened belum true
+//   - Hanya ketika uid pemanggil belum ada di viewedByUids
+//
+// Transaction secara atomic menyetel viewOnceOpened = true, menambahkan uid
+// ke viewedByUids, dan menghapus mediaDataBase64. Pesaing konkurensi: hanya
+// pemanggilan pertama yang berhasil; siswa mendapatkan granted:false.
+// ---------------------------------------------------------------------------
+exports.grantViewOnceAccess = functions.https.onCall(async (request) => {
+  const uid = request.auth && request.auth.uid;
+  if (!uid) {
+    return { error: "unauthenticated", message: "Harus terautentikasi." };
+  }
+  const data = request.data || {};
+  const chatId = data.chatId;
+  const messageId = data.messageId;
+  if (!chatId || !messageId) {
+    return { error: "invalid-argument", message: "chatId dan messageId diperlukan." };
+  }
+
+  const db = getNamedDb();
+  const messageRef = db
+    .collection("chats")
+    .doc(chatId)
+    .collection("messages")
+    .doc(messageId);
+
+  try {
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(messageRef);
+      if (!snap.exists) {
+        throw new Error("Pesan tidak ditemukan: " + messageId);
+      }
+      const msg = snap.data() || {};
+      if (msg.viewOnce !== true) {
+        throw new Error("Pesan bukan view-once.");
+      }
+      if (msg.viewOnceOpened === true) {
+        throw new Error("Pesan sudah dibuka (viewOnceOpened sudah true).");
+      }
+      if (Array.isArray(msg.viewedByUids) && msg.viewedByUids.includes(uid)) {
+        throw new Error("UID sudah tercatat sebagai sudah dilihat.");
+      }
+      tx.update(messageRef, {
+        viewOnceOpened: true,
+        viewedByUids: admin.firestore.FieldValue.arrayUnion(uid),
+        mediaDataBase64: "",
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+    });
+    return { granted: true };
+  } catch (err) {
+    const msg = String(err.message || err || "").toLowerCase();
+    const deniedKeywords = ["sudah dibuka", "tidak ditemukan", "bukan view-once", "sudah tercatat", "transaction.aborted"];
+    if (deniedKeywords.some((k) => msg.includes(k))) {
+      return { granted: false, reason: err.message || "Pesan sudah dibuka oleh sesi lain." };
+    }
+    throw err;
+  }
+});
