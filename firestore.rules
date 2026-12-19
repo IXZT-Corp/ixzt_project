@@ -753,5 +753,16 @@ service cloud.firestore {
 
       allow update, delete: if false;
     }
+
+    // 11. FCM device tokens (token -> account mapping for push fan-out; reads are server-only
+    // via the Admin SDK, denied by the global safety net). Update is keyed on the caller's uid
+    // only so a device can re-claim its token after an in-place account switch; a stolen token
+    // can at most mute its own device, never claim another account's pushes.
+    match /fcm_tokens/{token} {
+      allow create, update: if isSignedIn() &&
+                            request.resource.data.uid == request.auth.uid &&
+                            request.resource.data.keys().hasOnly(['uid', 'updatedAt']);
+      allow delete: if isSignedIn() && resource.data.uid == request.auth.uid;
+    }
   }
 }

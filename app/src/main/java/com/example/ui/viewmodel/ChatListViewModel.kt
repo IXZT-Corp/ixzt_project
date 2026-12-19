@@ -278,6 +278,14 @@ class ChatListViewModel(
             is ParsedDeepLink.Channel -> {
                 val rawHandle = parsed.handle
                 viewModelScope.launch {
+                    // Notification deep links carry the raw chatId: open it when it is a known chat
+                    val byId = ((chatsState.value as? UiState.Success)?.data.orEmpty())
+                        .firstOrNull { it.id.equals(rawHandle, ignoreCase = true) }
+                    if (byId != null) {
+                        coordinator.selectChat(byId.id)
+                        return@launch
+                    }
+
                     val localChan = ((chatsState.value as? UiState.Success)?.data.orEmpty() +
                         (publicChannelsState.value as? UiState.Success)?.data.orEmpty())
                         .firstOrNull {
@@ -292,7 +300,14 @@ class ChatListViewModel(
                         coordinator.selectChat(localChan.id)
                         coordinator.showToast("Membuka channel ${localChan.title}")
                     } else {
-                        coordinator.showError("Channel @$rawHandle tidak ditemukan.")
+                        // Cold start from a notification: the chat list may still be loading,
+                        // so fetch the chat directly (rules allow the get for members).
+                        val direct = chatRepo.findChatById(rawHandle)
+                        if (direct != null) {
+                            coordinator.selectChat(direct.id)
+                        } else {
+                            coordinator.showError("Channel @$rawHandle tidak ditemukan.")
+                        }
                     }
                 }
             }
