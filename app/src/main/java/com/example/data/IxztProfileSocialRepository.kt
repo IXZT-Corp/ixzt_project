@@ -894,7 +894,7 @@ class IxztProfileSocialRepository(
         }
     }
 
-    suspend fun deleteAccountData(context: Context): Result<Unit> {
+    suspend fun deleteAccountData(context: Context, currentUsername: String): Result<Unit> {
         var path = "users"
         return try {
             val uid = requireUserId()
@@ -902,11 +902,9 @@ class IxztProfileSocialRepository(
 
             suspend fun deleteDocRefs(refs: List<com.google.firebase.firestore.DocumentReference>) {
                 refs.chunked(400).forEach { chunk ->
-                    runCatching {
-                        val batch = db.batch()
-                        chunk.forEach { batch.delete(it) }
-                        batch.commit().await()
-                    }
+                    val batch = db.batch()
+                    chunk.forEach { batch.delete(it) }
+                    batch.commit().await()
                 }
             }
 
@@ -921,12 +919,16 @@ class IxztProfileSocialRepository(
             }.getOrNull()
             vaultSnap?.documents?.map { it.reference }?.let { if (it.isNotEmpty()) deleteDocRefs(it) }
 
-            // 2. Release atomic @username locks owned by this user
-            // Query by uid so it works regardless of username changes
-            val lockDocs = runCatching {
-                db.collection("usernames").whereEqualTo("uid", uid).get().await().documents
-            }.getOrNull().orEmpty()
-            if (lockDocs.isNotEmpty()) deleteDocRefs(lockDocs.map { it.reference })
+            // 2. Release atomic @username reservation
+            val cleanUser = currentUsername.trim().lowercase().removePrefix("@")
+            if (cleanUser.matches(Regex("^[a-z0-9._]{3,24}$"))) {
+                runCatching {
+                    val lockSnap = db.collection("usernames").document(cleanUser).get().await()
+                    if (lockSnap.exists() && lockSnap.getString("uid") == uid) {
+                        db.collection("usernames").document(cleanUser).delete().await()
+                    }
+                }
+            }
 
             // 3. Delete user stories, contact requests, and calls
             val storyDocs = runCatching {
@@ -948,38 +950,28 @@ class IxztProfileSocialRepository(
             }.getOrNull().orEmpty()
             if (callDocs.isNotEmpty()) deleteDocRefs(callDocs.map { it.reference })
 
-            // 4. Clean personal SAVED/AI_SPACE vaults owned by this user; leave shared rooms
+            // 4. Clean personal SAVED vaults & leave public/community rooms
             val chatDocs = runCatching {
                 db.collection("chats").whereArrayContains("memberUids", uid).get().await().documents
             }.getOrNull().orEmpty()
-            for (doc in chatDocs) {
-                val chatType = doc.getString("chatType").orEmpty()
-                val ownerId = doc.getString("ownerId").orEmpty()
-                val isPersonal = (chatType == "SAVED" || chatType == "AI_SPACE") && ownerId == uid
-                if (isPersonal) {
-                    // Personal chat owned by this user: delete all messages then the chat doc
-                    val msgs = runCatching {
-                        doc.reference.collection("messages").get().await().documents
-                    }.getOrNull().orEmpty()
-                    if (msgs.isNotEmpty()) deleteDocRefs(msgs.map { it.reference })
-                    runCatching { doc.reference.delete().await() }
-                } else {
-                    // Shared chat: remove this user's memberships (best effort; backend cascade ensures cleanup)
-                    runCatching {
+            chatDocs.forEach { doc ->
+                runCatching {
+                    val chatType = doc.getString("chatType").orEmpty()
+                    val ownerId = doc.getString("ownerId").orEmpty()
+                    if ((chatType == "SAVED" || chatType == "AI_SPACE") && ownerId == uid) {
+                        val msgs = runCatching {
+                            doc.reference.collection("messages").get().await().documents
+                        }.getOrNull().orEmpty()
+                        if (msgs.isNotEmpty()) deleteDocRefs(msgs.map { it.reference })
+                        doc.reference.delete().await()
+                    } else if (doc.getBoolean("publicChannel") == true) {
                         doc.reference.update(
                             mapOf(
                                 "memberUids" to FieldValue.arrayRemove(uid),
-                                "adminUids" to FieldValue.arrayRemove(uid),
-                                "moderatorUids" to FieldValue.arrayRemove(uid),
                                 "updatedAt" to FieldValue.serverTimestamp()
                             )
                         ).await()
                     }
-                    // Delete messages authored by this user in the shared chat
-                    val ownMsgs = runCatching {
-                        doc.reference.collection("messages").whereEqualTo("authorUid", uid).get().await().documents
-                    }.getOrNull().orEmpty()
-                    if (ownMsgs.isNotEmpty()) deleteDocRefs(ownMsgs.map { it.reference })
                 }
             }
 
