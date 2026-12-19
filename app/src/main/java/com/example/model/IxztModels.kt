@@ -164,6 +164,7 @@ data class PublicProfile(
     val userId: String = "",
     val xztId: String = "",
     val username: String = "",
+    val phoneNumber: String = "",
     val displayName: String = "",
     val bio: String = "",
     val avatarEmoji: String = "⚡",
