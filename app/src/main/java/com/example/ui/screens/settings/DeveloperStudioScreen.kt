@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +49,7 @@ import com.example.model.IxztOwnerPrivilege
 import com.example.model.StoryPost
 import com.example.model.UserPrivate
 import com.example.model.VerifiedBadgeType
+import com.example.core.SearchDebouncer
 import com.example.ui.components.IosSwitch
 import com.example.ui.components.IxztVerifiedAndRoleBadges
 import com.example.ui.theme.IosCyan
@@ -96,9 +98,16 @@ fun DeveloperStudioScreen(
     BackHandler { onBack() }
     val palette = LocalIxztPalette.current
     var searchQuery by remember { mutableStateOf("") }
+    var debouncedSearchQuery by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    val devSearchDebouncer = SearchDebouncer.create(
+        scope = scope,
+        delayMs = 300,
+        onQuery = { debouncedSearchQuery = it }
+    )
 
     fun matchesQuery(keywords: String): Boolean {
-        val q = searchQuery.trim()
+        val q = debouncedSearchQuery.trim()
         if (q.isEmpty()) return true
         return keywords.contains(q, ignoreCase = true)
     }
@@ -129,7 +138,7 @@ fun DeveloperStudioScreen(
             Spacer(Modifier.width(8.dp))
             BasicTextField(
                 value = searchQuery,
-                onValueChange = { searchQuery = it },
+                onValueChange = { searchQuery = it; devSearchDebouncer.submit(it) },
                 singleLine = true,
                 cursorBrush = SolidColor(palette.accent),
                 textStyle = MaterialTheme.typography.bodyMedium.copy(color = palette.textPrimary),

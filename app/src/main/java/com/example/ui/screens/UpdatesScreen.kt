@@ -67,6 +67,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.core.encodeImageUriForChat
+import com.example.core.SearchDebouncer
 import com.example.model.AppConfig
 import com.example.model.ChatRoom
 import com.example.model.ChatType
@@ -118,6 +119,12 @@ fun UpdatesScreen(
 
     var showSearchBar by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
+    var debouncedSearchQuery by remember { mutableStateOf("") }
+    val updatesSearchDebouncer = SearchDebouncer.create(
+        scope = scope,
+        delayMs = 300,
+        onQuery = { debouncedSearchQuery = it }
+    )
     var showQuickMenu by remember { mutableStateOf(false) }
     var showMyStatusScreen by remember { mutableStateOf(false) }
     var showTextStoryCreator by remember { mutableStateOf(false) }
@@ -149,31 +156,31 @@ fun UpdatesScreen(
     }
 
     val allStories = (storiesState as? UiState.Success)?.data ?: emptyList()
-    val filteredStories = remember(allStories, searchQuery) {
-        if (searchQuery.isBlank()) allStories
+    val filteredStories = remember(allStories, debouncedSearchQuery) {
+        if (debouncedSearchQuery.isBlank()) allStories
         else allStories.filter {
-            it.authorName.contains(searchQuery, ignoreCase = true) ||
-                it.caption.contains(searchQuery, ignoreCase = true)
+            it.authorName.contains(debouncedSearchQuery, ignoreCase = true) ||
+                it.caption.contains(debouncedSearchQuery, ignoreCase = true)
         }
     }
 
     val allMyChats = (chatsState as? UiState.Success)?.data ?: emptyList()
-    val myChannels = remember(allMyChats, searchQuery) {
+    val myChannels = remember(allMyChats, debouncedSearchQuery) {
         allMyChats.filter { ch ->
             ch.chatType == ChatType.CHANNEL.name && (
-                searchQuery.isBlank() ||
-                    ch.title.contains(searchQuery, ignoreCase = true) ||
-                    ch.channelHandle.contains(searchQuery, ignoreCase = true)
+                debouncedSearchQuery.isBlank() ||
+                    ch.title.contains(debouncedSearchQuery, ignoreCase = true) ||
+                    ch.channelHandle.contains(debouncedSearchQuery, ignoreCase = true)
                 )
         }
     }
     val myChatIds = remember(allMyChats) { allMyChats.map { it.id }.toSet() }
-    val exploreChannels = remember(publicChannelsState, myChatIds, searchQuery) {
+    val exploreChannels = remember(publicChannelsState, myChatIds, debouncedSearchQuery) {
         ((publicChannelsState as? UiState.Success)?.data ?: emptyList()).filter { ch ->
             !myChatIds.contains(ch.id) && (
-                searchQuery.isBlank() ||
-                    ch.title.contains(searchQuery, ignoreCase = true) ||
-                    ch.channelHandle.contains(searchQuery, ignoreCase = true)
+                debouncedSearchQuery.isBlank() ||
+                    ch.title.contains(debouncedSearchQuery, ignoreCase = true) ||
+                    ch.channelHandle.contains(debouncedSearchQuery, ignoreCase = true)
                 )
         }
     }
@@ -281,7 +288,7 @@ fun UpdatesScreen(
                     Spacer(Modifier.width(8.dp))
                     BasicTextField(
                         value = searchQuery,
-                        onValueChange = { searchQuery = it },
+                        onValueChange = { searchQuery = it; updatesSearchDebouncer.submit(it) },
                         singleLine = true,
                         cursorBrush = SolidColor(palette.accent),
                         textStyle = MaterialTheme.typography.bodyMedium.copy(color = palette.textPrimary),

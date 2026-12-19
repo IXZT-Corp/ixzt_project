@@ -93,6 +93,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.example.R
 import com.example.core.formatRelativeDateLabel
+import com.example.core.SearchDebouncer
 import com.example.model.AppConfig
 import com.example.model.BubbleStyle
 import com.example.model.ChatMessage
@@ -208,6 +209,12 @@ fun ChatRoomScreen(
     var showMiniGames by remember(chat.id) { mutableStateOf(false) }
     var showInChatSearch by remember(chat.id) { mutableStateOf(false) }
     var inChatQuery by remember(chat.id) { mutableStateOf("") }
+    var debouncedInChatQuery by remember(chat.id) { mutableStateOf("") }
+    val inChatSearchDebouncer = SearchDebouncer.create(
+        scope = scope,
+        delayMs = 300,
+        onQuery = { debouncedInChatQuery = it }
+    )
     var searchCursor by remember { mutableIntStateOf(0) }
     var showRoomMenu by remember { mutableStateOf(false) }
     var showRoomInfoDialog by remember { mutableStateOf(false) }
@@ -258,18 +265,18 @@ fun ChatRoomScreen(
     }
 
     val pinnedMessages = remember(visibleMessages) { visibleMessages.filter { it.pinned } }
-    val searchMatches = remember(visibleMessages, inChatQuery) {
-        if (inChatQuery.isBlank()) emptyList()
+    val searchMatches = remember(visibleMessages, debouncedInChatQuery) {
+        if (debouncedInChatQuery.isBlank()) emptyList()
         else visibleMessages.mapIndexedNotNull { idx, msg ->
-            if (msg.text.contains(inChatQuery, ignoreCase = true) ||
-                msg.mediaTitle.contains(inChatQuery, ignoreCase = true)
+            if (msg.text.contains(debouncedInChatQuery, ignoreCase = true) ||
+                msg.mediaTitle.contains(debouncedInChatQuery, ignoreCase = true)
             ) idx else null
         }
     }
 
     val lastVisibleMsgId = visibleMessages.lastOrNull()?.id
     LaunchedEffect(lastVisibleMsgId, aiStreamingReply) {
-        if (visibleMessages.isNotEmpty() && inChatQuery.isBlank()) {
+        if (visibleMessages.isNotEmpty() && inChatQuery.isBlank() && debouncedInChatQuery.isBlank()) {
             listState.animateScrollToItem(visibleMessages.lastIndex)
         }
     }
@@ -481,7 +488,7 @@ fun ChatRoomScreen(
                 ) {
                     OutlinedTextField(
                         value = inChatQuery,
-                        onValueChange = { inChatQuery = it; searchCursor = 0 },
+                        onValueChange = { inChatQuery = it; searchCursor = 0; inChatSearchDebouncer.submit(it) },
                         singleLine = true,
                         placeholder = { Text("Cari kata kunci di chat ini...", fontSize = 12.sp) },
                         modifier = Modifier.weight(1f)

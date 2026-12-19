@@ -52,6 +52,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,6 +74,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.core.formatClockTime
+import com.example.core.SearchDebouncer
 import com.example.model.AppConfig
 import com.example.model.ChatRoom
 import com.example.model.ChatType
@@ -139,6 +141,12 @@ fun ChatsListScreen(
     val palette = LocalIxztPalette.current
     val strings = LocalIxztStrings.current
     var searchQuery by remember { mutableStateOf("") }
+    var debouncedSearchQuery by remember { mutableStateOf("") }
+    val searchDebouncer = SearchDebouncer.create(
+        scope = rememberCoroutineScope(),
+        delayMs = 300,
+        onQuery = { debouncedSearchQuery = it }
+    )
     var selectedFilter by remember { mutableStateOf("ALL") }
     var showNewChatSheet by remember { mutableStateOf(false) }
     var showPinDialog by remember { mutableStateOf(false) }
@@ -243,7 +251,10 @@ fun ChatsListScreen(
             Spacer(Modifier.width(8.dp))
             androidx.compose.foundation.text.BasicTextField(
                 value = searchQuery,
-                onValueChange = { searchQuery = it },
+                onValueChange = { rawQuery ->
+                    searchQuery = rawQuery
+                    searchDebouncer.submit(rawQuery)
+                },
                 singleLine = true,
                 cursorBrush = SolidColor(palette.accent),
                 textStyle = MaterialTheme.typography.bodyMedium.copy(color = palette.textPrimary),
@@ -636,9 +647,9 @@ fun ChatsListScreen(
 
                         lockedMatch &&
                             folderMatch &&
-                            (searchQuery.isBlank() ||
-                                room.title.contains(searchQuery, ignoreCase = true) ||
-                                room.lastMessageText.contains(searchQuery, ignoreCase = true)) &&
+                            (debouncedSearchQuery.isBlank() ||
+                                room.title.contains(debouncedSearchQuery, ignoreCase = true) ||
+                                room.lastMessageText.contains(debouncedSearchQuery, ignoreCase = true)) &&
                             when (selectedFilter) {
                                 "UNREAD" -> hasUnread
                                 "GROUPS" -> room.chatType == ChatType.GROUP.name
