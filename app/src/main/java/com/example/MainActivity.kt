@@ -81,8 +81,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.core.FcmTokenSync
 import com.example.core.SecureStorage
 import com.example.core.configureAppCheck
+import com.example.core.ensureNotificationChannel
 import com.example.core.rememberCachedBase64Bitmap
 import com.example.data.IxztAiService
 import com.example.data.IxztChatRepository
@@ -192,6 +194,13 @@ fun AppContent(
                 scope = scope
             )
         }
+    }
+
+    // FCM: create the notification channel once per launch and (re)sync this device's
+    // push token on login/logout/account switch; before login it stays local only.
+    LaunchedEffect(currentUser?.uid) {
+        ensureNotificationChannel(context)
+        FcmTokenSync.sync()
     }
 
     var showSplash by remember { mutableStateOf(true) }

@@ -1019,6 +1019,20 @@ class IxztChatRepository(
         }
     }
 
+    suspend fun findChatById(chatId: String): ChatRoom? {
+        val clean = chatId.trim()
+        if (clean.isBlank() || clean.length > 128) return null
+        return try {
+            requireUserId()
+            db.collection("chats").document(clean).get().await()
+                .toObject(ChatRoom::class.java, ServerTimestampBehavior.ESTIMATE)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null // no document, or rules deny the get (not a member)
+        }
+    }
+
     suspend fun leavePublicChannel(chatId: String): Result<Unit> {
         val path = "chats/$chatId"
         return try {

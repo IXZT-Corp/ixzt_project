@@ -18,6 +18,7 @@ object SecureStorage {
     private const val KEY_DISMISSED_ANNOUNCEMENTS = "dismissed_announcements"
     private const val KEY_SEEN_WARN_NONCE = "seen_warn_nonce"
     private const val KEY_MIGRATED_LEGACY = "migrated_legacy_v1"
+    private const val KEY_FCM_TOKEN = "fcm_token"
 
     private fun masterKey(context: Context): MasterKey =
         MasterKey.Builder(context.applicationContext)
@@ -137,6 +138,15 @@ object SecureStorage {
         val digest = MessageDigest.getInstance("SHA-256")
         digest.update(salt)
         return digest.digest(pin.toByteArray(Charsets.UTF_8))
+    }
+
+    // --- FCM device token (device-scoped; the uid mapping lives in Firestore `fcm_tokens`) ---
+
+    fun getFcmToken(context: Context): String =
+        prefs(context).getString(KEY_FCM_TOKEN, "").orEmpty()
+
+    fun setFcmToken(context: Context, token: String) {
+        prefs(context).edit().putString(KEY_FCM_TOKEN, token).apply()
     }
 
     // --- Encrypted App & Session Preferences ---

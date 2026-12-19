@@ -10,6 +10,7 @@ import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import com.example.R
+import com.example.core.FcmTokenSync
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -145,6 +146,8 @@ fun signOutUser(
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to clear credential state (${e.javaClass.simpleName})")
             } finally {
+                // Unbind this device's push token first: Firestore deletes need auth
+                FcmTokenSync.clearRemote()
                 Firebase.auth.signOut()
                 onSignOutComplete()
             }
