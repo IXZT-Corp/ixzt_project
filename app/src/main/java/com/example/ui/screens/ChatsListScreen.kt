@@ -197,7 +197,8 @@ fun ChatsListScreen(
                 Text(
                     text = strings.chatsTitle,
                     color = palette.textPrimary,
-                    style = MaterialTheme.typography.displayLarge
+                    style = MaterialTheme.typography.displayLarge,
+                    modifier = Modifier.semantics { heading() }
                 )
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
@@ -1067,6 +1068,7 @@ private fun NewChatAndDirectoryDialog(
                         val active = mode == id
                         Box(
                             modifier = Modifier
+                                .semantics { selected = active }
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(if (active) palette.accent else palette.surface2)
                                 .clickable {

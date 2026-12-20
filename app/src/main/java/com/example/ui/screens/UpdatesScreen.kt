@@ -62,6 +62,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -498,6 +499,7 @@ private fun CreateStatusModal(
                         val active = selectedFont == id
                         Box(
                             modifier = Modifier
+                                .semantics { selected = active }
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(if (active) palette.accent else palette.surface2)
                                 .clickable { selectedFont = id }

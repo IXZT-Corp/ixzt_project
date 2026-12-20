@@ -269,7 +269,10 @@ fun DynamicIslandPill(
                                     text = "${if (state.callType == "VIDEO") "Video Call" else "Voice Call"} • Active",
                                     color = Color(0xFF9E9EA6),
                                     fontSize = 10.sp,
-                                    maxLines = 1
+                                    maxLines = 1,
+                                    // live region on the static status only — the call timer below
+                                    // ticks every second and must never be announced
+                                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                                 )
                             }
                             Row(

@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -236,10 +237,15 @@ fun IosRadioRow(
     onClick: () -> Unit
 ) {
     val palette = LocalIxztPalette.current
+    // local copy: inside the semantics lambda a bare `selected` could resolve to the
+    // SemanticsPropertyReceiver extension instead of this parameter
+    val isSelected = selected
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .minimumInteractiveComponentSize()
+            // selected state announced via semantics; icon below stays unlabeled to avoid a double reading
+            .semantics { this.selected = isSelected }
             .clickable { onClick() }
             .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -261,7 +267,7 @@ fun IosRadioRow(
             contentAlignment = Alignment.Center
         ) {
             if (selected) {
-                Icon(Icons.Rounded.Check, contentDescription = "Selected", tint = Color.White, modifier = Modifier.size(14.dp))
+                Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
             }
         }
     }
