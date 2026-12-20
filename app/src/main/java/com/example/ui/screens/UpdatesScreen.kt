@@ -310,6 +310,7 @@ fun UpdatesScreen(
                         currentUserId = currentUserId,
                         userPrivate = userPrivate,
                         stories = filteredStories,
+                        directory = directory,
                         onAddStatusClick = { guardStoryCreate { showTextStoryCreator = true } },
                         onOpenMyStatus = { showMyStatusScreen = true },
                         onOpenStoryAt = { idx -> onSetInitialStoryIndex(idx) },

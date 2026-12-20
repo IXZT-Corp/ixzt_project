@@ -8,6 +8,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.example.R
 
+// shortcut: the bundled .ttf files are Regular-weight only (verified via fc-scan), so the
+// Medium/SemiBold/Bold entries resolve to the same file and rely on platform faux-bold;
+// upgrade path: add the real weight files from each font's official OFL release to res/font/.
 val DisplayFontFamily = FontFamily(
     Font(R.font.plus_jakarta_sans, FontWeight.Normal),
     Font(R.font.plus_jakarta_sans, FontWeight.Medium),

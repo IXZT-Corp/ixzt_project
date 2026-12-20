@@ -90,6 +90,7 @@ fun StatusSectionRow(
     currentUserId: String,
     userPrivate: UserPrivate?,
     stories: List<StoryPost>,
+    directory: List<PublicProfile> = emptyList(),
     onAddStatusClick: () -> Unit,
     onOpenMyStatus: () -> Unit,
     onOpenStoryAt: (Int) -> Unit,
@@ -290,7 +291,13 @@ fun StatusSectionRow(
                             .background(Color(0xFF14151B)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(story.authorAvatarEmoji.ifBlank { "✨" }, fontSize = if (story.globalDevStatus) 22.sp else 17.sp)
+                        IxztAvatarView(
+                            avatarPhotoBase64 = directory.firstOrNull { it.userId == story.authorUid }
+                                ?.avatarPhotoBase64.orEmpty(),
+                            avatarEmoji = story.authorAvatarEmoji.ifBlank { "✨" },
+                            sizeDp = if (story.globalDevStatus) 45.dp else 35.dp,
+                            fontSizeSp = if (story.globalDevStatus) 22.sp else 17.sp
+                        )
                     }
 
                     if (story.boosted && !story.globalDevStatus) {
@@ -502,7 +509,13 @@ fun StatusViewerModal(
                                 .background(Color.Black.copy(alpha = 0.45f)),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(story.authorAvatarEmoji.ifBlank { "✨" }, fontSize = 20.sp)
+                            IxztAvatarView(
+                                avatarPhotoBase64 = directory.firstOrNull { it.userId == story.authorUid }
+                                    ?.avatarPhotoBase64.orEmpty(),
+                                avatarEmoji = story.authorAvatarEmoji.ifBlank { "✨" },
+                                sizeDp = 38.dp,
+                                fontSizeSp = 20.sp
+                            )
                         }
                         Column {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -672,7 +685,12 @@ fun StatusViewerModal(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Text(profile?.avatarEmoji?.ifBlank { "⚡" } ?: "👀", fontSize = 18.sp)
+                                IxztAvatarView(
+                                    avatarPhotoBase64 = profile?.avatarPhotoBase64.orEmpty(),
+                                    avatarEmoji = profile?.avatarEmoji?.ifBlank { "⚡" } ?: "👀",
+                                    sizeDp = 30.dp,
+                                    fontSizeSp = 15.sp
+                                )
                                 Column {
                                     Text(
                                         text = if (uid == currentUserId) "Anda" else (profile?.displayName ?: "Pengguna ${uid.take(6)}"),
