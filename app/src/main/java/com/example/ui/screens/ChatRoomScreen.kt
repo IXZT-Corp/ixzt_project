@@ -395,7 +395,7 @@ fun ChatRoomScreen(
                 val canCall = chat.chatType == ChatType.DIRECT.name || chat.chatType == ChatType.GROUP.name
                 if (canCall && (appConfig.voiceCallEnabled || isDev)) {
                     IconButton(onClick = { onStartCall("VOICE") }, modifier = Modifier.minimumInteractiveComponentSize()) {
-                        Icon(Icons.Rounded.Call, contentDescription = "Voice Call", tint = palette.accent, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Rounded.Call, contentDescription = "Panggil Suara", tint = palette.accent, modifier = Modifier.size(20.dp))
                     }
                 }
                 if (canCall && (appConfig.videoCallEnabled || isDev)) {
@@ -406,7 +406,7 @@ fun ChatRoomScreen(
                         },
                         modifier = Modifier.minimumInteractiveComponentSize()
                     ) {
-                        Icon(Icons.Rounded.Videocam, contentDescription = "Video Call", tint = palette.accent, modifier = Modifier.size(21.dp))
+                        Icon(Icons.Rounded.Videocam, contentDescription = "Panggil Video", tint = palette.accent, modifier = Modifier.size(21.dp))
                     }
                 }
                 if (isChannel) {
@@ -532,7 +532,7 @@ fun ChatRoomScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(Icons.Rounded.PushPin, contentDescription = "Pinned", tint = IosAmber, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Rounded.PushPin, contentDescription = null, tint = IosAmber, modifier = Modifier.size(16.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Pesan Disematkan (${pinnedMessages.size}/5)", color = IosAmber, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         Text(activePin.text.ifBlank { activePin.mediaTitle }, color = palette.textPrimary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

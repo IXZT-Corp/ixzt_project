@@ -399,7 +399,7 @@ fun ChannelInfoScreen(
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Medium
                             )
-                            Icon(Icons.Outlined.Info, contentDescription = "Info Insights", tint = palette.textSecondary, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Outlined.Info, contentDescription = null, tint = palette.textSecondary, modifier = Modifier.size(16.dp))
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),

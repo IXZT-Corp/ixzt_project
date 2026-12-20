@@ -178,7 +178,9 @@ fun StatusSectionRow(
                                     .border(1.8.dp, palette.surface1, CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Rounded.Add, contentDescription = strings.addStatus, tint = Color.White, modifier = Modifier.size(12.dp))
+                                // No label here: the card's "Tambah Status" text below is merged
+                                // into the same clickable node — a label here would be read twice
+                                Icon(Icons.Rounded.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
                             }
                         }
 

@@ -365,7 +365,7 @@ private fun PermissionItemCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Icon(Icons.Rounded.CheckCircle, contentDescription = "Diizinkan", tint = IosEmerald, modifier = Modifier.size(14.dp))
+                Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = IosEmerald, modifier = Modifier.size(14.dp))
                 Text("Allowed", color = IosEmerald, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
         } else {

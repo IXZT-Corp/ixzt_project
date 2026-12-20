@@ -617,7 +617,7 @@ fun ChatsListScreen(
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Icon(
                                         imageVector = if (lockedUnlocked) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
-                                        contentDescription = "Chat Terkunci",
+                                        contentDescription = null,
                                         tint = palette.accent
                                     )
                                     Column {
@@ -1121,7 +1121,7 @@ private fun NewChatAndDirectoryDialog(
                                     }
                                     Text("@${peer.username} • ${peer.xztId}", color = palette.accent, fontSize = 11.sp)
                                 }
-                                Icon(Icons.Rounded.PersonAdd, contentDescription = "Chat", tint = palette.accent)
+                                Icon(Icons.Rounded.PersonAdd, contentDescription = "Mulai Chat", tint = palette.accent)
                             }
                         }
                     }

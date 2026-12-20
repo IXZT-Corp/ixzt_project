@@ -323,7 +323,7 @@ fun CallsScreen(
                                             },
                                             modifier = Modifier.minimumInteractiveComponentSize().size(40.dp).clip(CircleShape).background(palette.surface3)
                                         ) {
-                                            Icon(Icons.Rounded.Call, contentDescription = "Voice", tint = IosEmerald, modifier = Modifier.size(16.dp))
+                                            Icon(Icons.Rounded.Call, contentDescription = "Panggil Suara", tint = IosEmerald, modifier = Modifier.size(16.dp))
                                         }
                                     }
                                     if (videoCallEnabled) {
@@ -334,7 +334,7 @@ fun CallsScreen(
                                             },
                                             modifier = Modifier.minimumInteractiveComponentSize().size(40.dp).clip(CircleShape).background(palette.surface3)
                                         ) {
-                                            Icon(Icons.Rounded.Videocam, contentDescription = "Video", tint = palette.accent, modifier = Modifier.size(16.dp))
+                                            Icon(Icons.Rounded.Videocam, contentDescription = "Panggil Video", tint = palette.accent, modifier = Modifier.size(16.dp))
                                         }
                                     }
                                 }
@@ -363,7 +363,7 @@ fun CallsScreen(
                                             },
                                             modifier = Modifier.minimumInteractiveComponentSize().size(40.dp).clip(CircleShape).background(palette.surface3)
                                         ) {
-                                            Icon(Icons.Rounded.Call, contentDescription = "Voice", tint = IosEmerald, modifier = Modifier.size(16.dp))
+                                            Icon(Icons.Rounded.Call, contentDescription = "Panggil Suara", tint = IosEmerald, modifier = Modifier.size(16.dp))
                                         }
                                     }
                                     if (videoCallEnabled) {
@@ -374,7 +374,7 @@ fun CallsScreen(
                                             },
                                             modifier = Modifier.minimumInteractiveComponentSize().size(40.dp).clip(CircleShape).background(palette.surface3)
                                         ) {
-                                            Icon(Icons.Rounded.Videocam, contentDescription = "Video", tint = palette.accent, modifier = Modifier.size(16.dp))
+                                            Icon(Icons.Rounded.Videocam, contentDescription = "Panggil Video", tint = palette.accent, modifier = Modifier.size(16.dp))
                                         }
                                     }
                                 }

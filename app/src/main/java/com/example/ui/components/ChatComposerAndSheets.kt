@@ -439,7 +439,7 @@ fun ChatComposerBar(
                 IconButton(onClick = onTogglePauseVn, modifier = Modifier.minimumInteractiveComponentSize().size(36.dp)) {
                     Icon(
                         imageVector = if (isRecordingPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
-                        contentDescription = "Pause/Resume VN",
+                        contentDescription = "Jeda atau Lanjutkan Rekaman",
                         tint = palette.textPrimary
                     )
                 }
