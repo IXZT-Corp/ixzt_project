@@ -26,14 +26,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -526,6 +530,12 @@ private fun IxztMainShell(
             val useTwoPane = maxWidth >= 840.dp
 
             Scaffold(
+                // Horizontal display-cutout only (landscape punch-hole/camera): portrait top
+                // cutouts are already handled by each component's statusBarsPadding, and a full
+                // safeDrawing root would double every existing navigationBarsPadding().
+                // shortcut: thresholds below stay hand-rolled (600/840dp = Material medium/
+                // expanded) — add material3-window-size-class only if more size classes are needed.
+                modifier = Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
                 containerColor = palette.background,
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -859,7 +869,7 @@ private fun IxztMainShell(
 
                             if (useTwoPane && selectedTab == IxztTab.CHATS) {
                                 Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                                    Box(modifier = Modifier.width(370.dp).fillMaxHeight()) {
+                                    Box(modifier = Modifier.width(370.dp).fillMaxHeight().navigationBarsPadding()) {
                                         RenderChatsList()
                                     }
                                     Box(
@@ -939,7 +949,9 @@ private fun IxztMainShell(
                                         ) {
                                             Box(
                                                 modifier = if (useRail) {
-                                                    Modifier.fillMaxHeight().widthIn(max = 720.dp).fillMaxWidth()
+                                                    // Rail mode hides the bottom bar: pad the gesture
+                                                    // nav so list/settings content is not covered
+                                                    Modifier.fillMaxHeight().widthIn(max = 720.dp).fillMaxWidth().navigationBarsPadding()
                                                 } else {
                                                     Modifier.fillMaxSize()
                                                 }
