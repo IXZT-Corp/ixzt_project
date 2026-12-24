@@ -4,11 +4,11 @@ import android.util.Size
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.lifecycle.ViewModel
-import com.google.mlkit.vision.barcode.Barcode
+import androidx.lifecycle.viewModelScope
 import com.google.mlkit.vision.barcode.BarcodeScanner
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
-import com.google.mlkit.vision.barcode.common.BarcodeFormat
+import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,7 +33,7 @@ sealed class ScannerState {
     data class FlashOn(val lastValidResult: ScanResult?) : ScannerState()
     data class FlashOff(val lastValidResult: ScanResult?) : ScannerState()
     data class Error(val message: String) : ScannerState()
-    data class PermissionDenied : ScannerState()
+    object PermissionDenied : ScannerState()
 }
 
 class QRScannerViewModel(
@@ -42,11 +42,11 @@ class QRScannerViewModel(
 
     private val scanner: BarcodeScanner = BarcodeScanning.getClient(
         BarcodeScannerOptions.Builder()
-            .setBarcodeFormats(BarcodeFormat.QR_CODE)
+            .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
             .build()
     )
 
-    private val _scannerState = MutableStateFlow(ScannerState.Idle)
+    private val _scannerState = MutableStateFlow<ScannerState>(ScannerState.Idle)
     val scannerState: StateFlow<ScannerState> = _scannerState.asStateFlow()
 
     private val _scanResult = MutableStateFlow<ScanResult?>(null)
@@ -69,10 +69,9 @@ class QRScannerViewModel(
             scanner.process(image)
                 .addOnSuccessListener { barcodes ->
                     if (barcodes.isNotEmpty()) {
-                        val barcode = barcodes.firstOrNull { it.format == BarcodeFormat.QR_CODE }
+                        val barcode = barcodes.firstOrNull { it.format == Barcode.FORMAT_QR_CODE }
                         if (barcode != null) {
-                            val rawValue = barcode.rawValue ?: return
-                            processQrResult(rawValue)
+                            barcode.rawValue?.let { processQrResult(it) }
                         }
                     }
                     imageProxy.close()

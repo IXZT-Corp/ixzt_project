@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Report
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Storage
@@ -536,7 +537,7 @@ fun SettingsScreen(
                                                 .size(38.dp)
                                         ) {
                                             Icon(
-                                                imageVector = Icons.Rounded.Scan,
+                                                imageVector = Icons.Rounded.QrCodeScanner,
                                                 contentDescription = "Pindai QR Code",
                                                 tint = palette.textSecondary,
                                                 modifier = Modifier.size(21.dp)
