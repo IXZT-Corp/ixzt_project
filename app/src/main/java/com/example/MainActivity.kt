@@ -831,9 +831,6 @@ private fun IxztMainShell(
                                             selectedTab = IxztTab.CHATS
                                         },
                                         onDeleteAccount = { onDone -> settingsVm.deleteAccountData(context, onDone) },
-                                        onSubmitFeedback = { reason ->
-                                            chatListVm.submitReport("FEEDBACK", "app", "iXZT App", reason)
-                                        },
                                         onDevToggleModeActive = { devVm.devToggleModeActive(it) },
                                         onDevVerifyUser = { uid, v, b -> devVm.devVerifyUser(uid, v, b) },
                                         onDevMassVerify = { uids, b -> devVm.devMassVerify(uids, b) },

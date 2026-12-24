@@ -14,5 +14,12 @@
       "database": "ai-studio-android-ixzt-ed82b6d6-d029-425b-a64c-785477b25ada",
       "rules": "firestore.rules"
     }
+  ],
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "default",
+      "ignore": ["node_modules", ".git", "*.log"]
+    }
   ]
 }

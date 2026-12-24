@@ -739,6 +739,15 @@ service cloud.firestore {
       allow delete: if isValidId(reportId) && isPermanentDev();
     }
 
+    // 9b. Bug Reports for GitHub (created/mutated only by Cloud Functions via
+    // Admin SDK — status, issueNumber and htmlUrl are server-owned; the client
+    // may only read its own reports' current status).
+    match /bug_reports/{reportId} {
+      allow get: if isValidId(reportId) && isSignedIn() && resource.data.uid == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow write: if false;
+    }
+
     // 10. Immutable Developer Audit Logs
     match /developer_audit_logs/{logId} {
       allow get, list: if isPermanentDev();
