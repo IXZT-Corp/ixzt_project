@@ -503,6 +503,7 @@ fun AccountSettingsScreen(
                             UsernameCheckResult.Checking -> "Memeriksa ketersediaan @$username..."
                             UsernameCheckResult.Taken -> "✗ @$username sudah dipakai pengguna lain"
                             UsernameCheckResult.Invalid -> "✗ Gunakan 3–24 karakter (a-z, 0-9, ., _)"
+                            UsernameCheckResult.NotLoggedIn -> "⚠ Masuk akun dulu untuk mengubah username"
                             is UsernameCheckResult.NetworkError -> "⚠ ${usernameCheckResult.message}"
                             UsernameCheckResult.Idle -> "Link Anda: ixzt.app/u/@$username"
                         },
@@ -510,6 +511,7 @@ fun AccountSettingsScreen(
                             UsernameCheckResult.Available -> IosEmerald
                             UsernameCheckResult.Taken,
                             UsernameCheckResult.Invalid -> IosCrimson
+                            UsernameCheckResult.NotLoggedIn,
                             is UsernameCheckResult.NetworkError -> IosAmber
                             UsernameCheckResult.Checking,
                             UsernameCheckResult.Idle -> palette.textSecondary

@@ -766,8 +766,9 @@ class IxztProfileSocialRepository(
         if (!clean.matches(Regex("^[a-z0-9._]{3,24}$"))) {
             return UsernameCheckResult.Invalid
         }
+        // Belum login bukan berarti username dipakai; tetap bukan Available (claim tetap tertutup).
         val uid = auth.currentUser?.uid
-            ?: return UsernameCheckResult.NetworkError("Masuk akun terlebih dahulu untuk memeriksa username.")
+            ?: return UsernameCheckResult.NotLoggedIn
         return try {
             val lockSnap = db.collection("usernames").document(clean).get().await()
             if (lockSnap.exists()) {
@@ -788,8 +789,78 @@ class IxztProfileSocialRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            // FAIL-CLOSED: Jika query gagal, jangan anggap username tersedia.
+            // Kembalikan Taken sehingga UI tidak akanizinkan claim.
             handleFirestoreError(e, OperationType.GET, "usernames/$clean")
-            UsernameCheckResult.NetworkError("Tidak dapat memverifikasi ketersediaan username. Periksa koneksi internet Anda.")
+            UsernameCheckResult.Taken
+        }
+    }
+
+    /**
+     * Atomic username reservation (IXZT-SEC-005).
+     * Memeriksa ketersediaan dan menyimpan username dalam satu Firestore transaction.
+     * Hanya satu pengguna yang dapat claim username yang sama — race condition dicegah.
+     * Fail-closed: jika transaksi gagal, username dianggap tidak tersedia.
+     */
+    suspend fun reserveUsernameAtomically(
+        newUsername: String,
+        previousUsername: String? = null,
+        otherFields: Map<String, Any> = emptyMap()
+    ): Result<Unit> {
+        var path = "usernames"
+        return try {
+            val uid = requireUserId()
+            val cleanNew = newUsername.trim().lowercase().removePrefix("@")
+            val cleanOld = previousUsername?.trim().lowercase().removePrefix("@") ?: ""
+            if (!cleanNew.matches(Regex("^[a-z0-9._]{3,24}$"))) {
+                return Result.failure(IllegalArgumentException("Username harus 3–24 karakter (huruf kecil, angka, titik, underscore)."))
+            }
+            path = "usernames/$cleanNew"
+
+            db.runTransaction { tx ->
+                // Cek apakah username baru sudah digunakan oleh pengguna lain
+                val newLockRef = db.collection("usernames").document(cleanNew)
+                val newLockSnap = tx.get(newLockRef)
+                val existingUid = newLockSnap.getString("uid")
+                if (newLockSnap.exists() && existingUid != null && existingUid != uid) {
+                    throw IllegalStateException("Username @$cleanNew sudah dipakai oleh pengguna lain.")
+                }
+
+                // Hapus lock lama jika mengganti username
+                if (cleanOld.isNotBlank() && cleanOld != cleanNew && cleanOld.matches(Regex("^[a-z0-9._]{3,24}$"))) {
+                    val oldLockRef = db.collection("usernames").document(cleanOld)
+                    val oldSnap = tx.get(oldLockRef)
+                    if (oldSnap.exists() && oldSnap.getString("uid") == uid) {
+                        tx.delete(oldLockRef)
+                    }
+                }
+
+                // Buat lock baru jika belum ada
+                if (!newLockSnap.exists()) {
+                    tx.set(
+                        newLockRef,
+                        mapOf(
+                            "uid" to uid,
+                            "createdAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+
+                // Update user private profile
+                val now = FieldValue.serverTimestamp()
+                val userUpdates = otherFields.toMutableMap().apply {
+                    put("username", cleanNew)
+                    put("updatedAt", now)
+                }
+                tx.update(db.collection("users").document(uid), userUpdates)
+            }.await()
+
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
         }
     }
 
