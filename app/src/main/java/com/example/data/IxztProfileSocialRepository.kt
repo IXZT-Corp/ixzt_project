@@ -766,8 +766,9 @@ class IxztProfileSocialRepository(
         if (!clean.matches(Regex("^[a-z0-9._]{3,24}$"))) {
             return UsernameCheckResult.Invalid
         }
+        // Belum login bukan berarti username dipakai; tetap bukan Available (claim tetap tertutup).
         val uid = auth.currentUser?.uid
-            ?: return UsernameCheckResult.Taken
+            ?: return UsernameCheckResult.NotLoggedIn
         return try {
             val lockSnap = db.collection("usernames").document(clean).get().await()
             if (lockSnap.exists()) {

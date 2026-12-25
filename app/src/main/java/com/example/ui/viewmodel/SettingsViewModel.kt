@@ -127,6 +127,10 @@ class SettingsViewModel(
                     _usernameCheckState.value = UsernameCheckResult.Invalid
                     coordinator.showError("Format @username tidak valid (3-24 karakter: a-z, 0-9, ., _).")
                 }
+                UsernameCheckResult.NotLoggedIn -> {
+                    _usernameCheckState.value = UsernameCheckResult.NotLoggedIn
+                    coordinator.showError("Masuk akun dulu untuk mengubah username.")
+                }
                 is UsernameCheckResult.NetworkError -> {
                     // Tidak terjangkau karena checkUsernameAvailability sekarang fail-closed (Taken saat error),
                     // tapi dipertahankan untuk keabsahan when pada sealed interface.

@@ -450,6 +450,7 @@ sealed interface UsernameCheckResult {
     data object Available : UsernameCheckResult
     data object Taken : UsernameCheckResult
     data object Invalid : UsernameCheckResult
+    data object NotLoggedIn : UsernameCheckResult
     data class NetworkError(val message: String) : UsernameCheckResult
 }
 
